@@ -175,6 +175,9 @@ FORBIDDEN_BEFORE_THE_LIST = (
 #: own pool, ``kiro_crew.mcp_gateway.claim_pool`` (so busy teardown work cannot hold a
 #: claim), which it imports at its top; every module that pool imports was loaded
 #: already, so that one file is the whole rise.
+#: Raised by 1 for each server: ``security.shell_normalizer_glue``, the sibling module that
+#: pads a control operator glued before an assignment, loads with the shell reader on every
+#: server, ``mcp-core`` included; that one file is the whole rise.
 PACKAGE_MODULE_CEILING = {
     "mcp-core": 514,
     "mcp-cron": 378,
