@@ -1003,6 +1003,10 @@ def _fresh_dev_fleet_service_reads(_floor_monkeypatch):
         _floor_monkeypatch.setattr(live_service, "_GATEWAY_START_ID_CACHE", None)
         _floor_monkeypatch.setattr(live_service, "_GATEWAY_START_ID_INFLIGHT", None)
         _floor_monkeypatch.setattr(live_service, "_GATEWAY_SERVICE_INFLIGHT", None)
+    # A failed pod trust baseline write one test made must not close another's upgrade.
+    pod_trust = sys.modules.get("kiro_crew.apps.builtins.dev_fleet.pod_trust")
+    if pod_trust is not None:
+        _floor_monkeypatch.setattr(pod_trust, "_BASELINE_PENDING", False)
 
 
 @per_test_guard
