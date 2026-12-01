@@ -244,6 +244,12 @@ is the data-home snapshot, always redacted by the snapshot format's own egress p
 ``export.sessions`` the chat sessions (and kiro-cli's session files on request), each file
 redacted; ``export.conversations`` adds kiro-cli's conversation tables, table-scoped and
 redacted, under core's own credential-read audit.
+
+Level 42 adds two backend SDK reads by reference, neither gated: ``read_prefix_nofollow``,
+the gateway's no-follow read cut at a byte count, which refuses a hardlinked file and
+judges a link by its real target as the whole-file read does; and
+``vetted_executable``, the gateway's provenance check of an executable the app found,
+which only refuses and runs nothing.
 """
 
-APP_SDK_LEVEL = 41
+APP_SDK_LEVEL = 42

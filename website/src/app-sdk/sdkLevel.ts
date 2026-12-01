@@ -150,5 +150,9 @@
  * (the snapshot, the chat sessions, kiro-cli's conversations) the gateway makes into the
  * app's own folder, granted by three more `permissions.hostData` entries the trust prompt
  * lists; a page gains nothing at that level.
+ *
+ * Level 42 adds two backend SDK reads (a no-follow read of a file's first bytes that
+ * refuses a hardlinked file, and the host's refuse-only provenance check of an
+ * executable); the dashboard gains nothing at that level.
  */
-export const APP_SDK_LEVEL = 41
+export const APP_SDK_LEVEL = 42
