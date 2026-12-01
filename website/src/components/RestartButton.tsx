@@ -33,8 +33,26 @@ export default function RestartButton() {
       // The sessions DID restart, but a failed reconcile means they restarted
       // against a config that may not match the sources — reporting "config
       // applied" there would be the exact lie this button exists to avoid.
-      if (res && res.mcp_sync_ok === false) {
-        setErr(i18nT('components.restartButton.sessions_restarted_but_mcp_sync_failed'))
+      // Both can fail in one restart: one sentence says so, and a server list
+      // the gateway could not read leaves the names out rather than show "()".
+      const syncFailed = res?.mcp_sync_ok === false
+      const names = (res?.mcp_not_restarted ?? []).join(', ')
+      let failure = ''
+      if (res?.mcp_broker_restarted === false) {
+        if (syncFailed) {
+          failure = names
+            ? i18nT('components.restartButton.sessions_restarted_but_mcp_sync_and_broker_failed', { names })
+            : i18nT('components.restartButton.sessions_restarted_but_mcp_sync_and_broker_failed_unnamed')
+        } else {
+          failure = names
+            ? i18nT('components.restartButton.sessions_restarted_but_mcp_broker_failed', { names })
+            : i18nT('components.restartButton.sessions_restarted_but_mcp_broker_failed_unnamed')
+        }
+      } else if (syncFailed) {
+        failure = i18nT('components.restartButton.sessions_restarted_but_mcp_sync_failed')
+      }
+      if (failure) {
+        setErr(failure)
       } else {
         setOk(i18nT('components.restartButton.sessions_restarted_config_applied'))
         // Success is a passing confirmation, so it clears itself. A failure

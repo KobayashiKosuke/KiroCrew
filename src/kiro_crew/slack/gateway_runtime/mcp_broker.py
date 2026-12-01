@@ -1011,7 +1011,14 @@ async def _apply_mcp_gateway_enabled(self: GatewayOrchestrator, enabled: bool) -
             await self._stop_mcp_broker()
         if serving:
             await self._init_mcp_gateway(stub_servers=serving)
-    mgr = self._mcp_gateway_manager
+        # Judged before the lock is let go: the next writer (a stub apply from the
+        # declaration watch) may stop this daemon at once, and a ping after that
+        # would report the start this call just made as failed.
+        mgr = self._mcp_gateway_manager
+        running = ping_ok = False
+        if mgr is not None:
+            running = bool(mgr.is_running)
+            ping_ok = bool(running and await mgr.ping())
     if self.dashboard_state is not None:
         self.dashboard_state._mcp_gateway_manager = mgr
     # Rebuild the provider factory so new sessions resolve the overlay
@@ -1033,10 +1040,6 @@ async def _apply_mcp_gateway_enabled(self: GatewayOrchestrator, enabled: bool) -
     # ever suppresses the disagreeing case.
     if self.sessions is not None and configured == serving:
         await self.sessions.refresh_defaults()
-    running = ping_ok = False
-    if mgr is not None:
-        running = bool(mgr.is_running)
-        ping_ok = bool(running and await mgr.ping())
     return {
         "enabled": enabled,
         "running": running,

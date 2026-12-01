@@ -12,12 +12,14 @@ new launch approval.
 
 from __future__ import annotations
 
+import asyncio
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
 from kiro_crew.slack.gateway import GatewayOrchestrator
+from kiro_crew.testing.wait import finished, until_parked
 
 
 def _orch(stub: list[str]) -> GatewayOrchestrator:
@@ -409,6 +411,56 @@ async def test_a_sharing_toggle_needs_no_restart_when_every_marked_server_is_ser
     out = await orch._apply_mcp_gateway_enabled(True)
 
     assert out == {"enabled": True, "running": True, "ping_ok": True, "restart_required": False}
+
+
+@pytest.mark.asyncio
+async def test_a_sharing_apply_answers_for_the_daemon_it_started(monkeypatch) -> None:
+    """The next broker writer may take the lock the moment this apply lets it go
+    and stop the daemon it just started (the declaration watch's stub apply, a
+    few seconds after Apply & Restart). The answer judges this apply's own start,
+    so the page does not report a restart that succeeded as failed."""
+    orch = _orch(["alpha-mcp"])
+    orch._mcp_stub_servers_started = frozenset({"alpha-mcp"})
+    orch._mcp_overlay_refresh_lock = asyncio.Lock()
+
+    async def _yield(*_a) -> bool:
+        await asyncio.sleep(0)
+        return True
+
+    started = SimpleNamespace(is_running=True, ping=AsyncMock(side_effect=_yield))
+    orch.sessions = SimpleNamespace(refresh_defaults=AsyncMock(side_effect=_yield))
+
+    async def _init(stub_servers: frozenset[str] | None = None) -> None:
+        orch._mcp_gateway_manager = started
+
+    async def _stop() -> None:
+        if orch._mcp_gateway_manager is not None:
+            orch._mcp_gateway_manager.is_running = False
+        orch._mcp_gateway_manager = None
+
+    async def _next_writer() -> None:
+        async with orch._mcp_overlay_refresh_lock:
+            await _stop()
+
+    monkeypatch.setattr(orch, "_init_mcp_gateway", _init)
+    monkeypatch.setattr(orch, "_stop_mcp_broker", _stop)
+    monkeypatch.setattr(
+        "kiro_crew.config.loader.KiroCrewConfig.load", staticmethod(lambda: orch._cfg)
+    )
+
+    lock = orch._mcp_overlay_refresh_lock
+    await lock.acquire()
+    apply = asyncio.create_task(orch._apply_mcp_gateway_enabled(True))
+    await until_parked(lock)  # the apply waits on the lock first
+    writer = asyncio.create_task(_next_writer())
+    await until_parked(lock, count=2)  # and the next writer queues behind it
+    lock.release()
+    out = await finished(apply, "the sharing apply")
+    await finished(writer, "the next writer")
+
+    assert started.is_running is False  # the next writer did stop it afterwards
+    assert out["running"] is True
+    assert out["ping_ok"] is True
 
 
 #: The broker functions log through the gateway module's logger.
