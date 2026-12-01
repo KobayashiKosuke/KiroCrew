@@ -159,7 +159,14 @@ describe('an external app with the documented declaration', () => {
     await act(async () => { sent = await result.current.send('chat-new', 'look at the logs', { steer: true }) })
     expect(sent).toEqual({ status: 'dispatched' })
     const post = requests.find((r) => r.path === '/api/chat')!
-    expect(post.body).toMatchObject({ message: 'look at the logs', slot: 'chat-new', steer: true })
+    expect(post.body).toMatchObject({ message: 'look at the logs', slot: 'chat-new', steer: true, launch_origin: 'software' })
+  })
+
+  it('sends its text as context, since no person typed it', async () => {
+    const { result } = external(DOCUMENTED)
+    await act(async () => { await result.current.send('chat-new', 'look at the logs') })
+    const post = requests.find((r) => r.path === '/api/chat')!
+    expect(post.body).toMatchObject({ launch_origin: 'software' })
   })
 
   it('gives each send its own send id, so a tab that has the session open draws the message', async () => {
