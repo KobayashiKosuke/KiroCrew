@@ -15,6 +15,8 @@ export const {
   parseOptions, deriveFollowUpOptions, extractSteeringAcks, isStatusRow, stripPartialOptionMarker,
   // Chat surfaces and the transcript row registry.
   useChatSession, ChatPanel, ChatEmbed, ChatMessageList,
+  // The parts ChatPanel's `hide` honors (level 42), read to tell this host from an older one.
+  CHAT_PANEL_HIDE_KEYS,
   // The dashboard's pull-request panel, behind the app's declared source paths (level 2).
   PullRequestPanel,
   // The dashboard's diff viewer, and a session's changed files with their diffs behind the

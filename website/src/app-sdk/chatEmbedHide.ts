@@ -26,3 +26,16 @@ export const CHAT_EMBED_HIDE_KEYS = [
 
 /** One part of `ChatEmbed` that `hide` can remove. */
 export type ChatEmbedHideKey = typeof CHAT_EMBED_HIDE_KEYS[number]
+
+/**
+ * The parts of `ChatPanel` a host app can hide with its `hide` prop: the keys of
+ * `CHAT_EMBED_HIDE_KEYS` the full chat honors. Exported at runtime too, so an app
+ * tells a host that honors a key from an older one by reading this list.
+ */
+export const CHAT_PANEL_HIDE_KEYS = [
+  /** The follow-up option chips above the composer, and the Tab suggestion of the first one. */
+  'followUps',
+] as const satisfies readonly ChatEmbedHideKey[]
+
+/** One part of `ChatPanel` that `hide` can remove. */
+export type ChatPanelHideKey = typeof CHAT_PANEL_HIDE_KEYS[number]
