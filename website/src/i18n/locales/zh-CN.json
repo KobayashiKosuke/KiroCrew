@@ -22965,7 +22965,22 @@
     "strength_default_rate": "默认速率",
     "divider_no_strength": "事实和经验不会衰减 · 最新在前",
     "strength_rate_outrank_other": "{{label}}：重要度 {{importance}} 的记忆会在 {{days}} 天后排在新记忆后面",
-    "strength_rate_steady": "{{label}}：不会衰减"
+    "strength_rate_steady": "{{label}}：不会衰减",
+    "copy_to": "复制到…",
+    "copy_to_title_other": "将 {{formatted}} 条记忆复制到",
+    "copying": "正在将 {{total}} 条复制到 {{store}}…",
+    "copy_progress": "{{done}} / {{total}}",
+    "copy_to_tally": "已复制 {{copied}} 条到 {{store}}。",
+    "copy_to_existing": "{{existing}} 条已存在。",
+    "copy_to_all_existing": "{{existing}} 条已全部在 {{store}} 中。",
+    "copy_failed_forgotten_other": "{{formatted}} 条未复制：选择后已被忘记。",
+    "copy_failed_other": "{{failed}} 条未复制。",
+    "copy_open": "打开 {{store}}",
+    "copy_undo_other": "忘记这 {{formatted}} 条副本",
+    "copy_undo_done": "已忘记 {{forgot}} 条。",
+    "copy_undo_kept": "{{kept}} 条之后被编辑过；打开 {{store}} 删除它们。",
+    "copy_provider_busy": "这份记忆已由记忆提供方接管。",
+    "copy_no_targets": "副本只能复制到其他 bot 的记忆。先添加一个 bot。"
   },
   "uiLocations": {
     "description": {

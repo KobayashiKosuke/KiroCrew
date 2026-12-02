@@ -838,6 +838,10 @@ def apply_consolidation(
     return receipt
 
 
+class CopyReceiptError(RuntimeError):
+    """The new row's undo receipt could not be read; the insert is rolled back."""
+
+
 def seed_item_if_absent(
     self: VectorMemoryStore,
     item: Mapping[str, object],
@@ -845,12 +849,20 @@ def seed_item_if_absent(
     source_store: str,
     source_id: str,
     kind: str,
+    metadata: Mapping[str, str] | None = None,
 ) -> dict:
     """Explicit owner-selected copy; authorization belongs to the API caller.
 
     No source vector or timestamp is transplanted. Copies are new memories,
     with a durable source reference, and cannot replace or retire a target
     row. Their deferred vectors are repaired by the normal backfill sweep.
+    *metadata* is the source's record-metadata fields the copy keeps (its
+    category and validity window), so a fact that expired at the source does
+    not return as current here.
+
+    An imported result carries ``revision``: the bulk edit's revision token
+    for the new row, read inside the transaction that inserts it. An undo
+    that sends it back forgets the copy only while no writer has changed it.
     """
 
     from kiro_crew import vector_memory as vm  # circular import: the facade imports this module
@@ -873,14 +885,39 @@ def seed_item_if_absent(
         sort_keys=True,
     )
     facets = memory_schema.MemoryFacets(derived_from=provenance, surface="owner_seed")
+    receipt: dict[str, str] = {}
+
+    def capture(identity: str) -> None:
+        from kiro_crew import memory_edit  # the edit module imports the store facade
+
+        # The same token the bulk forget compares; this connection sees the
+        # insert it has not committed yet. Without it a copy could never be
+        # undone, so the insert is rolled back instead.
+        try:
+            entries = memory_edit.refresh_records(self, [{"kind": kind, "id": identity}])
+        except (ValueError, vm.sqlite3.Error) as exc:
+            raise CopyReceiptError(f"copy receipt for {identity} could not be read") from exc
+        if len(entries["entries"]) != 1:
+            raise CopyReceiptError(f"copy receipt for {identity} is missing")
+        receipt["revision"] = entries["entries"][0]["revision"]
+
     if kind != memory_schema.KIND_EPISODE:
         key = str(item.get("key", ""))
         try:
             value = json.loads(str(item["value_json"])) if "value_json" in item else item["value"]
         except (ValueError, TypeError, KeyError):
             return {"outcome": "rejected", "reason": "Invalid semantic value", "id": key}
-        outcome = self.set_semantic_if_absent(key, value, 1.0, "user_seed", facets=facets)
-        return {"outcome": outcome, "id": memory_schema.semantic_item_id(key)}
+        outcome = self.set_semantic_if_absent(
+            key,
+            value,
+            1.0,
+            "user_seed",
+            facets=facets,
+            metadata=dict(metadata or {}) or None,
+            before_commit=capture,
+            revive_forgotten=True,
+        )
+        return {"outcome": outcome, "id": memory_schema.semantic_item_id(key), **receipt}
     text = str(item.get("text", ""))
     raw_tags = item.get("tags", [])
     try:
@@ -921,6 +958,8 @@ def seed_item_if_absent(
             preserve_existing=True,
             defer_embedding=True,
             facets=facets,
+            metadata=dict(metadata or {}) or None,
+            before_commit=capture,
         )
         if not written:
             return {
@@ -939,4 +978,4 @@ def seed_item_if_absent(
             if row is not None:
                 self.delete_episodic(row["id"], source="seed_provenance_failed")
             raise RuntimeError("Memory copy provenance could not be saved")
-    return {"outcome": "imported", "id": row["id"]}
+    return {"outcome": "imported", "id": row["id"], **receipt}

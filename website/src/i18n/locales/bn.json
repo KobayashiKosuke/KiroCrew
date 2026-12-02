@@ -23546,7 +23546,25 @@
     "divider_no_strength": "তথ্য ও শিক্ষা কমে না · নতুনগুলো আগে",
     "strength_rate_outrank_one": "{{label}}: {{days}} দিন পরে নতুন স্মৃতি {{importance}} গুরুত্বের স্মৃতির উপরে আসে",
     "strength_rate_outrank_other": "{{label}}: {{days}} দিন পরে নতুন স্মৃতি {{importance}} গুরুত্বের স্মৃতির উপরে আসে",
-    "strength_rate_steady": "{{label}}: কমে না"
+    "strength_rate_steady": "{{label}}: কমে না",
+    "copy_to": "এখানে কপি করো…",
+    "copy_to_title_one": "{{formatted}}টি স্মৃতি কপি করো",
+    "copy_to_title_other": "{{formatted}}টি স্মৃতি কপি করো",
+    "copying": "{{total}}টি {{store}}-এ কপি হচ্ছে…",
+    "copy_progress": "{{total}}টির মধ্যে {{done}}টি",
+    "copy_to_tally": "{{copied}}টি {{store}}-এ কপি হয়েছে।",
+    "copy_to_existing": "{{existing}}টি আগেই ছিল।",
+    "copy_to_all_existing": "{{existing}}টির সবকটি আগেই {{store}}-এ ছিল।",
+    "copy_failed_forgotten_one": "{{formatted}}টি কপি হয়নি: বেছে নেওয়ার পরে ভুলে যাওয়া হয়েছে।",
+    "copy_failed_forgotten_other": "{{formatted}}টি কপি হয়নি: বেছে নেওয়ার পরে ভুলে যাওয়া হয়েছে।",
+    "copy_failed_other": "{{failed}}টি কপি হয়নি।",
+    "copy_open": "{{store}} খোলো",
+    "copy_undo_one": "{{formatted}}টি কপি ভুলে যাও",
+    "copy_undo_other": "{{formatted}}টি কপি ভুলে যাও",
+    "copy_undo_done": "{{forgot}}টি ভুলে যাওয়া হয়েছে।",
+    "copy_undo_kept": "{{kept}}টি পরে বদলানো হয়েছে; সেগুলো সরাতে {{store}} খোলো।",
+    "copy_provider_busy": "একটি মেমোরি প্রদানকারী এই মেমোরির জায়গা নিয়েছে।",
+    "copy_no_targets": "কপি অন্য bot-এর মেমোরিতে যায়। আগে একটি bot যোগ করো।"
   },
   "uiLocations": {
     "description": {

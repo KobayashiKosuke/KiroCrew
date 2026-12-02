@@ -1088,9 +1088,22 @@ class VectorMemoryStore:
         source: str,
         *,
         facets: "memory_schema.MemoryFacets | None" = None,
+        metadata: dict | None = None,
+        before_commit: "Callable[[str], None] | None" = None,
+        revive_forgotten: bool = False,
     ) -> str:
         """Insert a semantic value without replacing a concurrent native write."""
-        return _semantic.insert_if_absent(self, key, value, confidence, source, facets=facets)
+        return _semantic.insert_if_absent(
+            self,
+            key,
+            value,
+            confidence,
+            source,
+            facets=facets,
+            metadata=metadata,
+            before_commit=before_commit,
+            revive_forgotten=revive_forgotten,
+        )
 
     def propose_semantic_delete(self, key: str, source: str) -> bool:
         """An inferred deletion is a review proposal, never owner authorization."""

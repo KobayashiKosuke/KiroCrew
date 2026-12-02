@@ -37,6 +37,8 @@ from kiro_crew.vector_memory_runtime import text_scoring as _text_scoring
 from kiro_crew.vector_memory_runtime.embedding import _RecallQuery
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from kiro_crew.vector_memory import SemanticRejectCode, VectorMemoryStore
 
 # The store's own logger: callers and tests filter on it by name.
@@ -693,6 +695,14 @@ def write_value(
     return None
 
 
+def _find_tombstone(store: VectorMemoryStore, key: str) -> dict | None:
+    """The forgotten row that holds *key*, or ``None``. Caller holds the lock."""
+    found = store.db.execute(
+        "SELECT * FROM semantic_memory WHERE key = ? AND is_deleted = 1", (key,)
+    ).fetchone()
+    return dict(found) if found is not None else None
+
+
 def insert_if_absent(
     store: VectorMemoryStore,
     key: str,
@@ -701,8 +711,20 @@ def insert_if_absent(
     source: str,
     *,
     facets: "memory_schema.MemoryFacets | None" = None,
+    metadata: dict | None = None,
+    before_commit: "Callable[[str], None] | None" = None,
+    revive_forgotten: bool = False,
 ) -> str:
-    """Insert a semantic value without replacing a concurrent native write."""
+    """Insert a semantic value without replacing a concurrent native write.
+
+    With *revive_forgotten* (an owner's explicit copy), a key the store once
+    forgot is written again in place of its tombstone; only an active row with
+    the key counts as existing.
+
+    *metadata* is a record-metadata patch written with the row (a copy carries
+    its source's category and validity window this way). *before_commit* is
+    called with the key inside the inserting transaction, before it commits.
+    """
     from kiro_crew import vector_memory as vm  # circular import: the facade imports this module
 
     # Raw dump for the same reason as set_semantic: the gate must measure
@@ -720,14 +742,30 @@ def insert_if_absent(
         ).fetchone()
         if existing is not None:
             return "existing"
+        tombstone = None
+        if revive_forgotten and store._lineage == memory_schema.LINEAGE_CREW:
+            tombstone = _find_tombstone(store, key)
         now = vm._now_iso()
         try:
-            store.db.execute(
-                memory_schema.semantic_insert(store._lineage),
-                memory_schema.semantic_insert_params(
-                    store._lineage, key, value_json, confidence, source, now
-                ),
-            )
+            if tombstone is not None:
+                # Only a row that is still forgotten is revived: a writer that
+                # restored the key since the check above keeps its value.
+                revived = store.db.execute(
+                    f"UPDATE {store._sem_rel} SET value_json = ?, text = ?, confidence = ?, "
+                    "source = ?, updated_at = ?, is_deleted = 0, embedding = NULL "
+                    f"WHERE key = ? AND is_deleted = 1{store._sem_guard}",
+                    (value_json, value_json, confidence, source, now, key),
+                )
+                if revived.rowcount != 1:
+                    store.db.rollback()
+                    return "existing"
+            else:
+                store.db.execute(
+                    memory_schema.semantic_insert(store._lineage),
+                    memory_schema.semantic_insert_params(
+                        store._lineage, key, value_json, confidence, source, now
+                    ),
+                )
             if store._lineage == memory_schema.LINEAGE_CREW and facets is not None:
                 store.db.execute(
                     memory_schema.FACET_STAMP_SQL,
@@ -736,13 +774,17 @@ def insert_if_absent(
             store._record_mutation(
                 "directive" if key.startswith("lesson.") else "fact",
                 key,
-                None,
+                tombstone,
                 source,
                 metadata=(
-                    {"source_ref": facets.derived_from} if facets and facets.derived_from else None
+                    {**(metadata or {}), "source_ref": facets.derived_from}
+                    if facets and facets.derived_from
+                    else metadata
                 ),
                 operation="create",
             )
+            if before_commit is not None:
+                before_commit(key)
             store.db.commit()
             store._invalidate_semantic_scoring(key)
         except vm.sqlite3.IntegrityError:

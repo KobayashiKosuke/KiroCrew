@@ -273,10 +273,17 @@ export function createMemoryEndpoints({ get, post, put, del, j, jfetch: fetch }:
       post('/api/memory/bulk/apply', { store: store || 'default', preview_id: previewId }).then(j) as Promise<{ ok: true; changed_count: number }>,
     memberMemoryPage: (store: string, kind: 'semantic' | 'episodic', offset: number, query = '') =>
       fetch('/api/memory/' + kind + '?store=' + encodeURIComponent(store) + '&limit=100&offset=' + offset + (query ? '&q=' + encodeURIComponent(query) : '')).then(j),
-    memorySeed: (sourceStore: string, store: string, items: { kind: 'fact' | 'directive' | 'episode'; id: string }[]) =>
-      post('/api/memory/seed', { source_store: sourceStore, store, items }).then(j) as Promise<{
+    /** Copy explicit items, or every row a list query selects (`selection`, resolved
+     *  on the server against the source), into a bot's memory. `created` names the
+     *  rows this request wrote, with the revisions the bulk forget checks. */
+    memorySeed: (sourceStore: string, store: string, items: { kind: 'fact' | 'directive' | 'episode'; id: string }[] | { selection: Extract<MemoryRecordSelection, { query: MemoryRecordQuery }> }) =>
+      post('/api/memory/seed', { source_store: sourceStore, store, ...(Array.isArray(items) ? { items } : { selection: sentSelection(items.selection) }) }).then(j) as Promise<{
         partial?: boolean
-        results: { outcome: 'imported' | 'existing' | 'rejected' | 'unconfirmed' | 'not_attempted'; id?: string; reason?: string }[]
+        results: { outcome: 'imported' | 'existing' | 'rejected' | 'unconfirmed' | 'not_attempted' | 'unavailable'; id?: string; reason?: string; code?: string }[]
+        imported?: number
+        existing?: number
+        failed?: { kind: MemoryRecordRef['kind']; id: string; reason: string }[]
+        created?: (MemoryRecordRef & { revision: string })[]
       }>,
     // Vector memory
     vectorSemantic: (store?: string) => fetch('/api/memory/semantic' + memoryStoreQuery(store)).then(j),

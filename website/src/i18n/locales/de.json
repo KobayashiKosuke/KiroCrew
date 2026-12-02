@@ -23546,7 +23546,25 @@
     "divider_no_strength": "Fakten und Lektionen verblassen nicht · neueste zuerst",
     "strength_rate_outrank_one": "{{label}}: Neue Erinnerungen überholen eine mit Wichtigkeit {{importance}} nach {{days}} Tag",
     "strength_rate_outrank_other": "{{label}}: Neue Erinnerungen überholen eine mit Wichtigkeit {{importance}} nach {{days}} Tagen",
-    "strength_rate_steady": "{{label}}: verblasst nicht"
+    "strength_rate_steady": "{{label}}: verblasst nicht",
+    "copy_to": "Kopieren nach…",
+    "copy_to_title_one": "{{formatted}} Erinnerung kopieren nach",
+    "copy_to_title_other": "{{formatted}} Erinnerungen kopieren nach",
+    "copying": "{{total}} werden nach {{store}} kopiert…",
+    "copy_progress": "{{done}} von {{total}}",
+    "copy_to_tally": "{{copied}} nach {{store}} kopiert.",
+    "copy_to_existing": "{{existing}} schon vorhanden.",
+    "copy_to_all_existing": "Alle {{existing}} schon in {{store}}.",
+    "copy_failed_forgotten_one": "{{formatted}} nicht kopiert: seit deiner Auswahl vergessen.",
+    "copy_failed_forgotten_other": "{{formatted}} nicht kopiert: seit deiner Auswahl vergessen.",
+    "copy_failed_other": "{{failed}} nicht kopiert.",
+    "copy_open": "{{store}} öffnen",
+    "copy_undo_one": "Die {{formatted}} Kopie vergessen",
+    "copy_undo_other": "Die {{formatted}} Kopien vergessen",
+    "copy_undo_done": "{{forgot}} vergessen.",
+    "copy_undo_kept": "{{kept}} seitdem bearbeitet; öffne {{store}}, um sie zu entfernen.",
+    "copy_provider_busy": "Ein Memory-Anbieter ersetzt diesen Speicher.",
+    "copy_no_targets": "Kopien gehen in den Speicher eines anderen Bots. Füge zuerst einen Bot hinzu."
   },
   "uiLocations": {
     "description": {

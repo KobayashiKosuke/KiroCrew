@@ -22965,7 +22965,22 @@
     "strength_default_rate": "既定の速率",
     "divider_no_strength": "事実とレッスンは減衰しません · 新しい順",
     "strength_rate_outrank_other": "{{label}}：重要度 {{importance}} の記憶は {{days}} 日後に新しい記憶より下位になります",
-    "strength_rate_steady": "{{label}}：減衰しない"
+    "strength_rate_steady": "{{label}}：減衰しない",
+    "copy_to": "コピー先…",
+    "copy_to_title_other": "{{formatted}} 件の記憶のコピー先",
+    "copying": "{{total}} 件を {{store}} にコピー中…",
+    "copy_progress": "{{done}} / {{total}}",
+    "copy_to_tally": "{{copied}} 件を {{store}} にコピーしました。",
+    "copy_to_existing": "{{existing}} 件は既存です。",
+    "copy_to_all_existing": "{{existing}} 件はすべて {{store}} にあります。",
+    "copy_failed_forgotten_other": "{{formatted}} 件はコピーされませんでした。選択後に忘れられました。",
+    "copy_failed_other": "{{failed}} 件はコピーされませんでした。",
+    "copy_open": "{{store}} を開く",
+    "copy_undo_other": "コピーした {{formatted}} 件を忘れる",
+    "copy_undo_done": "{{forgot}} 件を忘れました。",
+    "copy_undo_kept": "{{kept}} 件はその後編集されています。削除するには {{store}} を開いてください。",
+    "copy_provider_busy": "この記憶はメモリプロバイダーに置き換えられています。",
+    "copy_no_targets": "コピー先は別の bot の記憶です。先に bot を追加してください。"
   },
   "uiLocations": {
     "description": {

@@ -44,6 +44,7 @@ from aiohttp import web
 from kiro_crew import memory_backup, memory_schema
 from kiro_crew._sqlite_compat import sqlite3
 from kiro_crew.dashboard.state import DashboardState
+from kiro_crew.memory_provider import resolver
 from kiro_crew.memory_stores import (
     DEFAULT_MEMORY_STORE,
     declared_store_names,
@@ -265,6 +266,9 @@ def _list_stores_blocking() -> list[dict[str, Any]]:
         member = config.agents.get(owner)
         rows[-1]["owner_avatar"] = member.avatar if member is not None else {}
         rows[-1]["memory_version"] = getattr(record, "memory_version", 1)
+        # A copy into this store would be refused (`provider_active_refusal`),
+        # so the copy picker shows it and does not offer it.
+        rows[-1]["provider_replaces"] = not resolver.builtin_writes_allowed(name, config=config)
     return rows
 
 

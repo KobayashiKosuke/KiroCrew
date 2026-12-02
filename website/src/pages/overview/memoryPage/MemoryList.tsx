@@ -35,6 +35,7 @@ import { ActiveFilters, FilterPanel, KindPills, RecordRow, SavedTopics, SearchMo
 import { useMemoryTopics } from './memoryTopics'
 import { firstOfEach } from './memoryPaging'
 import { MemoryRecordDetail } from './MemoryRecordDetail'
+import { CopyToMenu, useMemoryCopy } from './MemoryCopyTo'
 
 const PAGE_SIZE = 50
 // The next page starts loading while the list's end is this far below the view.
@@ -207,6 +208,7 @@ export default function MemoryList({ jump, store, botName, privateMemory, focusK
     onApplied: changed => { setFeedback(t('memoryEditing.applied', { count: fmtNumber(changed) })); onSelectingChange(false); refresh() },
     selection: picked.forEdit,
   })
+  const copy = useMemoryCopy(store, refresh)
   const dirty = !!edit.intent || !!all || selectedCount > 0
   useEffect(() => { onDirtyChange?.(dirty); return () => onDirtyChange?.(false) }, [dirty, onDirtyChange])
   // Leaving select mode drops the picks.
@@ -242,10 +244,12 @@ export default function MemoryList({ jump, store, botName, privateMemory, focusK
   const toolbar = <div className="space-y-3">
     {selecting ? <div className="flex min-h-[52px] flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-border bg-card px-3 py-2" role="toolbar" aria-label={t('memoryPage.selection_toolbar')}>
       {rows.length > 0 && <label className="flex min-h-11 cursor-pointer items-center gap-2 text-[13px]"><input type="checkbox" className="h-4 w-4 accent-accent" aria-label={t('memoryEditing.select_page')} checked={rows.every(isSelected)} disabled={!!all && all.exclude.size >= MANUAL_LIMIT && rows.every(isSelected)} onChange={() => picked.choosePage(rows)} />{t('memoryEditing.select_page')}</label>}
-      <span className="text-[13px] font-medium tabular-nums text-text" role="status">{t('memoryEditing.selected', { count: fmtNumber(selectedCount) })}</span>
+      {/* Cancel leaves select mode; it sits with the count, apart from the two actions on the right. */}
+      <span className="flex items-center gap-2"><span className="text-[13px] font-medium tabular-nums text-text" role="status">{t('memoryEditing.selected', { count: fmtNumber(selectedCount) })}</span>
+        <Btn className="min-h-11 border-transparent" onClick={stopSelecting}>{t('pages.overview.memoryTab.cancel')}</Btn></span>
       {!all && !meaning && selectedCount > 0 && total > rows.length && <Btn className="min-h-11 border-transparent text-accent" disabled={searching || !!records.error || total > SELECT_ALL_LIMIT} onClick={() => picked.selectAll(query, total)}>{t('memoryEditing.select_all', { count: fmtNumber(total) })}</Btn>}
       {!all && <span className="text-[12px] text-muted">{t('memoryPage.select_limit_hint', { limit: fmtNumber(MANUAL_LIMIT) })}</span>}
-      <div className="ml-auto flex flex-wrap items-center gap-2">
+      <div className="ml-auto flex flex-wrap items-center gap-2" data-testid="memory-selection-actions">
         {/* Two controls a row: the bulk edits share one menu, so Forget is never one stray click away. */}
         <DropdownMenu>
           <DropdownMenuTrigger asChild><Btn className="min-h-11" disabled={!selectedCount}>{t('memoryV2.edit_action')}<ChevronDown className="lucide-inline text-muted" aria-hidden="true" /></Btn></DropdownMenuTrigger>
@@ -254,7 +258,12 @@ export default function MemoryList({ jump, store, botName, privateMemory, focusK
             <DropdownMenuItem onSelect={() => edit.begin({ type: 'forget' })}><span className="contents text-danger-text"><Trash2 className="lucide-inline" aria-hidden="true" />{t('memoryEditing.forget_count', { count: fmtNumber(selectedCount) })}</span></DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
-        <Btn className="min-h-11" onClick={stopSelecting}>{t('pages.overview.memoryTab.cancel')}</Btn>
+        <CopyToMenu store={store} count={selectedCount} disabled={copy.running} onPick={target => {
+          const chosen = picked.forEdit.current()
+          const what = 'query' in chosen ? { selection: chosen, count: selectedCount } : { items: chosen.items.map(({ kind, id }) => ({ kind, id })) }
+          stopSelecting()
+          void copy.start(target, what)
+        }} />
       </div>
       {all && <p className="basis-full text-[12px] text-muted">{t('memoryEditing.all_scope', { query: all.query.q || t('memoryV2.filter_all') })}</p>}
       {!all && selectedCount >= MANUAL_LIMIT && <p role="status" className="basis-full text-[12px] text-muted">{t('memoryEditing.selection_limit')}</p>}
@@ -291,6 +300,7 @@ export default function MemoryList({ jump, store, botName, privateMemory, focusK
   </div>
 
   const list = <div className="space-y-3">
+    {copy.status}
     {feedback && <div role="status" className="flex items-center gap-2 rounded-lg bg-ok-subtle px-3 py-2 text-[13px] text-ok-text">{feedback}<IconButton aria-label={t('components.errorNotice.dismiss')} className="ml-auto flex h-8 w-8 items-center justify-center" onClick={() => setFeedback('')}><X className="lucide-inline" aria-hidden="true" /></IconButton></div>}
     {/* No hand-off: cross-page selection and editing drafts must stay attached to this store. */}
     <ErrorNotice title={t(meaningUnavailable ? 'memoryPage.meaning_unavailable' : 'memoryPage.read_failed', { store: storeName })} message={errorText(records.error)} />

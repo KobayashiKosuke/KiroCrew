@@ -23546,7 +23546,25 @@
     "divider_no_strength": "तथ्य और सीख नहीं घटते · नए पहले",
     "strength_rate_outrank_one": "{{label}}: {{days}} दिन बाद नई स्मृतियाँ {{importance}} महत्व वाली स्मृति से ऊपर आती हैं",
     "strength_rate_outrank_other": "{{label}}: {{days}} दिन बाद नई स्मृतियाँ {{importance}} महत्व वाली स्मृति से ऊपर आती हैं",
-    "strength_rate_steady": "{{label}}: नहीं घटती"
+    "strength_rate_steady": "{{label}}: नहीं घटती",
+    "copy_to": "यहाँ कॉपी करो…",
+    "copy_to_title_one": "{{formatted}} याद यहाँ कॉपी करो",
+    "copy_to_title_other": "{{formatted}} यादें यहाँ कॉपी करो",
+    "copying": "{{total}} को {{store}} में कॉपी किया जा रहा है…",
+    "copy_progress": "{{total}} में से {{done}}",
+    "copy_to_tally": "{{copied}} को {{store}} में कॉपी किया।",
+    "copy_to_existing": "{{existing}} पहले से थीं।",
+    "copy_to_all_existing": "सभी {{existing}} पहले से {{store}} में थीं।",
+    "copy_failed_forgotten_one": "{{formatted}} कॉपी नहीं हुई: चुनने के बाद भुला दी गई।",
+    "copy_failed_forgotten_other": "{{formatted}} कॉपी नहीं हुईं: चुनने के बाद भुला दी गईं।",
+    "copy_failed_other": "{{failed}} कॉपी नहीं हुईं।",
+    "copy_open": "{{store}} खोलो",
+    "copy_undo_one": "{{formatted}} कॉपी भूल जाओ",
+    "copy_undo_other": "{{formatted}} कॉपियाँ भूल जाओ",
+    "copy_undo_done": "{{forgot}} भुला दी गईं।",
+    "copy_undo_kept": "{{kept}} बाद में बदली गईं; उन्हें हटाने के लिए {{store}} खोलो।",
+    "copy_provider_busy": "इस मेमोरी की जगह एक मेमोरी प्रदाता काम कर रहा है।",
+    "copy_no_targets": "कॉपियाँ किसी दूसरे bot की मेमोरी में जाती हैं। पहले एक bot जोड़ो।"
   },
   "uiLocations": {
     "description": {

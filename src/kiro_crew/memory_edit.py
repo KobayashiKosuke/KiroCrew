@@ -833,6 +833,50 @@ def _check_selection_size(matched: int, size: int) -> None:
         )
 
 
+def selection_identities(store: Any, selection: Any) -> list[tuple[str, str]]:
+    """Every ``(kind, id)`` a "select all matching" selection reaches, in list order.
+
+    *selection* is the ``{query, exclude}`` shape the bulk edit takes, and the
+    same 10,000-row cap applies with the same refusal. Rows are matched from
+    their light summaries, the way the list filters them, so no row's metadata
+    is decoded here: a row whose metadata cannot be read fails alone when it
+    is copied. The 32 MiB cap is measured on each matched row's stored value
+    or text, read by length in SQL.
+    """
+    from kiro_crew.memory_record_metadata import record_identity_or_none
+
+    selected = _selection(selection)
+    if "query" not in selected:
+        raise MemoryEditError("Select all matching memories with a query.")
+    query = selected["query"]
+    # A graph box resolves to its ids here, and a box drawn on an old layout is refused.
+    filters = _with_box(store, query.get("filters") or {})
+    excluded = {(item["kind"], item["id"]) for item in selected["exclude"]}
+    found: list[tuple[str, str]] = []
+    with store._db_lock:
+        sizes = {
+            (row[0], row[1]): int(row[2] or 0)
+            for row in store.db.execute(
+                "SELECT 'semantic', key, length(CAST(value_json AS BLOB)) FROM semantic_memory "
+                "WHERE is_deleted = 0 UNION ALL "
+                "SELECT 'episode', id, length(CAST(text AS BLOB)) FROM episodic_memories "
+                "WHERE is_deleted = 0"
+            )
+        }
+        size = 0
+        for summary in _rows(store, query, summaries=True):
+            identity = summary["kind"], summary["id"]
+            if identity in excluded or record_identity_or_none(*identity) is None:
+                continue
+            if filters and not memory_record_facets.matches(summary, filters):
+                continue
+            found.append(identity)
+            bucket = "episode" if identity[0] == "episode" else "semantic"
+            size += sizes.get((bucket, identity[1]), 0)
+            _check_selection_size(len(found), size)
+    return found
+
+
 def refresh_records(store: Any, items: Any = None, *, selection: Any = None) -> dict:
     if selection is not None:
         selected = _selection(selection)

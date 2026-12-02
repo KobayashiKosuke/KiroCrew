@@ -26,6 +26,8 @@ from kiro_crew import memory_schema
 from kiro_crew.vector_memory_runtime.write_outcomes import EpisodicWriteOutcome, SemanticRejectCode
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from kiro_crew.vector_memory import VectorMemoryStore
 
 # The store's own logger: callers and tests filter on it by name.
@@ -52,6 +54,7 @@ def write_episodic(
     embedding_generation: int | None = None,
     facets: "memory_schema.MemoryFacets | None" = None,
     metadata: dict | None = None,
+    before_commit: "Callable[[str], None] | None" = None,
 ) -> bool:
     """Write an episodic memory; ``True`` only if a row was written.
 
@@ -72,6 +75,7 @@ def write_episodic(
             embedding_generation=embedding_generation,
             facets=facets,
             metadata=metadata,
+            before_commit=before_commit,
         )
         is EpisodicWriteOutcome.WRITTEN
     )
@@ -92,6 +96,7 @@ def write_episodic_outcome(
     embedding_generation: int | None = None,
     facets: "memory_schema.MemoryFacets | None" = None,
     metadata: dict | None = None,
+    before_commit: "Callable[[str], None] | None" = None,
 ) -> "EpisodicWriteOutcome":
     """Write an episodic memory with optional embedding and dedup.
 
@@ -125,7 +130,14 @@ def write_episodic_outcome(
     callers that schedule that sweep — a row left NULL forever is silently
     absent from vector search. Deferral also skips the similarity dedup
     (which needs a vector), so the caller keeps its own duplicate check.
+
+    ``before_commit`` (``preserve_existing`` only) is called with the new id
+    inside the inserting transaction, after the row, its facets and its
+    metadata are written and before they commit, so it reads the row exactly
+    as it lands and no other writer can change it first.
     """
+    if before_commit is not None and not preserve_existing:
+        raise ValueError("before_commit needs preserve_existing")
 
     from kiro_crew import vector_memory as vm  # circular import: the facade imports this module
 
@@ -349,6 +361,17 @@ def write_episodic_outcome(
                 self._record_mutation(
                     "episode", mem_id, None, source, metadata=metadata, operation="create"
                 )
+                if before_commit is not None:
+                    if (
+                        self._lineage == memory_schema.LINEAGE_CREW
+                        and facets is not None
+                        and not facets.is_empty()
+                    ):
+                        self.db.execute(
+                            memory_schema.FACET_STAMP_SQL,
+                            memory_schema.facet_stamp_params(mem_id, facets),
+                        )
+                    before_commit(mem_id)
                 self.db.commit()
             except Exception:
                 self.db.rollback()
@@ -398,7 +421,9 @@ def write_episodic_outcome(
             if self._faiss_writes_since_save >= _FAISS_SAVE_INTERVAL:
                 self.save_faiss_index()
 
-    self._stamp_facets(mem_id, facets)
+    if before_commit is None:
+        # With before_commit the facets were stamped in the insert's transaction.
+        self._stamp_facets(mem_id, facets)
     self._log_event("create", "episodic", mem_id, None, text[:200], source)
     has_vec = embedding_blob is not None
     logger.debug(

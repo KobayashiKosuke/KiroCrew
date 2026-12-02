@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import functools
+import json
 import logging
 from typing import Any, Callable
 
@@ -37,6 +38,10 @@ from .cron import _is_temporary_transcript, _recognize_session
 from .memory import memory_recall_deadline
 
 MAX_SEED_ITEMS = 50
+_SEED_KINDS = {"fact", "directive", "episode"}
+# The source's record metadata a copy keeps: a fact that expired at the source
+# must not come back as current in the target.
+_COPIED_METADATA = ("category", "valid_from", "valid_until")
 MAX_RECALL_QUERY = 2000
 _MARKDOWN_RECALL_LIMIT = 5
 
@@ -508,35 +513,91 @@ async def api_memory_recall(request: web.Request) -> web.Response:
     )
 
 
-async def api_memory_seed(request: web.Request) -> web.Response:
-    """POST /api/memory/seed copies only explicitly selected items, without overwrite."""
-    refusal = await require_owner_dashboard_request(request, "memory.seed")
-    if refusal is not None:
-        return refusal
-    body, refusal = await read_bounded_json(request, max_bytes=16384)
-    if refusal is not None:
-        return refusal
-    assert body is not None
-    items = body.get("items")
+def _seed_items(items: Any) -> tuple[list[tuple[str, str]], web.Response | None]:
+    """The explicit ``items`` of a seed request, validated at the boundary."""
     if not isinstance(items, list) or not 1 <= len(items) <= MAX_SEED_ITEMS:
-        return _error("Select between 1 and 50 memory items.", "invalid_seed_items")
+        return [], _error("Select between 1 and 50 memory items.", "invalid_seed_items")
     selections: list[tuple[str, str]] = []
     for item in items:
         if not isinstance(item, dict):
-            return _error("Each selection requires a kind and an item id.", "invalid_seed_items")
+            return [], _error(
+                "Each selection requires a kind and an item id.", "invalid_seed_items"
+            )
         kind, identity = item.get("kind"), item.get("id")
-        if (
-            not isinstance(kind, str)
-            or kind not in {"fact", "directive", "episode"}
-            or not isinstance(identity, str)
-        ):
-            return _error("Each selection requires a valid kind and item id.", "invalid_seed_items")
+        if not isinstance(kind, str) or kind not in _SEED_KINDS or not isinstance(identity, str):
+            return [], _error(
+                "Each selection requires a valid kind and item id.", "invalid_seed_items"
+            )
         if not identity or len(identity) > 200 or (kind, identity) in selections:
-            return _error(
+            return [], _error(
                 "Item ids must be unique, nonempty and at most 200 characters.",
                 "invalid_seed_items",
             )
         selections.append((kind, identity))
+    return selections, None
+
+
+_UNAVAILABLE_REASONS = {
+    "source_forgotten": "Forgotten since it was selected.",
+    "kind_mismatch": "The selected kind does not match this memory.",
+    "metadata_unreadable": "Its validity window could not be read, so it was not copied.",
+    "receipt_unreadable": "The copy could not be confirmed for undo, so it was not kept.",
+}
+
+
+def _unavailable(code: str, identity: str) -> dict[str, str]:
+    """A source row that cannot be copied: it fails alone, with a code and a reason."""
+    return {
+        "outcome": "unavailable",
+        "code": code,
+        "reason": _UNAVAILABLE_REASONS[code],
+        "id": identity,
+    }
+
+
+def _copied_metadata(tier: Any, kind: str, identity: str) -> tuple[dict[str, str], str]:
+    """The source row's metadata a copy keeps, and the row's metadata status.
+
+    Only a missing metadata row means the defaults. A read that fails raises:
+    copying without the window could bring back a fact that expired.
+    """
+    from kiro_crew.memory_record_metadata import get_record_metadata, record_id_for
+
+    with tier._db_lock:
+        meta = get_record_metadata(tier.db, record_id_for(kind, identity))
+    # Every field is sent, an empty window too, so a copy written over a
+    # forgotten row never keeps that row's old window or category.
+    kept = {key: str(meta.get(key) or "") for key in _COPIED_METADATA}
+    if not kept["category"]:
+        # The default the metadata layer gives a row with none.
+        kept["category"] = "episode" if kind == "episode" else identity.split(".")[0]
+    return kept, str(meta.get("status") or "active")
+
+
+async def api_memory_seed(request: web.Request, *, via: str = "page") -> web.Response:
+    """POST /api/memory/seed copies explicit items, or every row a list query
+    matches, into a bot's memory, without overwrite.
+
+    *via* names the surface the owner confirmed on (``page``); the security
+    log records it. The source is never changed, a row the target already has
+    is skipped, and a source row forgotten since it was selected fails alone.
+    """
+    refusal = await require_owner_dashboard_request(request, "memory.seed")
+    if refusal is not None:
+        return refusal
+    # An exclusion list of 500 identities needs more room than 50 items do;
+    # the bulk edit takes the same selection in the same bound.
+    body, refusal = await read_bounded_json(request, max_bytes=512 * 1024)
+    if refusal is not None:
+        return refusal
+    assert body is not None
+    if ("items" in body) == ("selection" in body):
+        return _error("Send either items or a selection.", "invalid_seed_items")
+    selections: list[tuple[str, str]] = []
+    if "items" in body:
+        selections, refusal = _seed_items(body["items"])
+        if refusal is not None:
+            return refusal
     target, refusal = await _admin_store(request, "memory.seed", body)
     if refusal is not None:
         return refusal
@@ -563,75 +624,137 @@ async def api_memory_seed(request: web.Request) -> web.Response:
         return _store_unavailable(source)
     if source_tier is None:
         return _store_unavailable(source)
+    if "selection" in body:
+        from kiro_crew import memory_edit as edit
 
-    def copy_selected() -> list[dict[str, Any]] | None:
-        # Read and validate the entire selection before writing any item. A stale
-        # selection is a conflict, never a request to copy an empty replacement.
-        rows = []
-        for kind, identity in selections:
+        try:
+            selections = await asyncio.to_thread(
+                edit.selection_identities, source_tier, body["selection"]
+            )
+        except edit.MemoryEditError as exc:
+            return _error(str(exc), exc.code, exc.status)
+    source_name = source or "default"
+
+    def read_source(kind: str, identity: str) -> tuple[Any, dict[str, str], str]:
+        """The source row and its metadata, read in one snapshot of the source."""
+        from kiro_crew import memory_edit as edit
+
+        # Holding the lock keeps both reads on the shared connection, inside
+        # the one read transaction; it ends before the destination write.
+        with source_tier._db_lock, edit._read_snapshot(source_tier):
             row = (
                 source_tier._get_episodic(identity)
                 if kind == "episode"
                 else source_tier.get_semantic(identity)
             )
-            if row is None or row.get("is_deleted"):
-                return None
-            if kind != "episode" and (identity.startswith("lesson.") != (kind == "directive")):
-                return None
-            rows.append(dict(row))
-        outcomes = []
+            if row is None:
+                return None, {}, ""
+            metadata, status = _copied_metadata(source_tier, kind, identity)
+        return row, metadata, status
+
+    def copy_one(kind: str, identity: str) -> dict[str, Any]:
+        from kiro_crew.vector_memory_member import CopyReceiptError
+
+        if kind != "episode" and (identity.startswith("lesson.") != (kind == "directive")):
+            return _unavailable("kind_mismatch", identity)
+        try:
+            row, metadata, status = read_source(kind, identity)
+        except (ValueError, sqlite3.Error):
+            logger.warning("source metadata for %s could not be read", identity, exc_info=True)
+            return _unavailable("metadata_unreadable", identity)
+        if row is None or row.get("is_deleted") or status != "active":
+            return _unavailable("source_forgotten", identity)
+        try:
+            return target_tier.seed_item_if_absent(
+                dict(row),
+                source_store=source_name,
+                source_id=identity,
+                kind=kind,
+                metadata=metadata,
+            )
+        except CopyReceiptError:
+            logger.warning("copy of %s rolled back", identity, exc_info=True)
+            return _unavailable("receipt_unreadable", identity)
+
+    def copy_selected() -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+        outcomes: list[dict[str, Any]] = []
+        created: list[dict[str, Any]] = []
         stopped = False
-        for (kind, identity), row in zip(selections, rows):
-            details = {"kind": kind, "source_id": identity}
-            if stopped:
-                outcomes.append(
-                    {
-                        **details,
+        # One chunk is the explicit request's size: a large selection copies
+        # the same way the page's batches do, and a re-run skips what landed.
+        for start in range(0, len(selections), MAX_SEED_ITEMS):
+            for kind, identity in selections[start : start + MAX_SEED_ITEMS]:
+                details = {"kind": kind, "source_id": identity}
+                if stopped:
+                    outcomes.append(
+                        {
+                            **details,
+                            "id": identity,
+                            "outcome": "not_attempted",
+                            "reason": "Not attempted because an earlier copy could not be confirmed.",
+                        }
+                    )
+                    continue
+                try:
+                    result = copy_one(kind, identity)
+                except Exception as exc:
+                    # Each store helper commits its own item. A later failure cannot
+                    # erase earlier success, and the failing commit itself may be
+                    # uncertain. Return every selection with its honest outcome.
+                    stopped = True
+                    result = {
                         "id": identity,
-                        "outcome": "not_attempted",
-                        "reason": "Not attempted because an earlier copy could not be confirmed.",
+                        "outcome": "unconfirmed",
+                        "reason": (
+                            f"Copy could not be confirmed: {str(exc)[:240]}. "
+                            "Refresh this item before retrying."
+                        ),
                     }
-                )
-                continue
-            try:
-                result = target_tier.seed_item_if_absent(
-                    row, source_store=source or "default", source_id=identity, kind=kind
-                )
-            except Exception as exc:
-                # Each store helper commits its own item. A later failure cannot
-                # erase earlier success, and the failing commit itself may be
-                # uncertain. Return every selection with its honest outcome.
-                stopped = True
-                result = {
-                    "id": identity,
-                    "outcome": "unconfirmed",
-                    "reason": (
-                        f"Copy could not be confirmed: {str(exc)[:240]}. "
-                        "Refresh this item before retrying."
-                    ),
-                }
-            outcomes.append({**details, **result})
-        return outcomes
+                revision = result.pop("revision", "")
+                if result["outcome"] == "imported" and revision:
+                    # The list's identity: a fact or lesson by its key, an episode by id.
+                    created.append(
+                        {
+                            "kind": kind,
+                            "id": result["id"] if kind == "episode" else identity,
+                            "revision": revision,
+                        }
+                    )
+                outcomes.append({**details, **result})
+        return outcomes, created
 
     try:
-        results = await asyncio.to_thread(copy_selected)
+        results, created = await asyncio.to_thread(copy_selected)
     except (ValueError, OSError, sqlite3.Error, RuntimeError):
         return _store_unavailable(target)
-    if results is None:
-        return _error(
-            "A selected memory changed or is no longer available. Refresh the source.",
-            "seed_source_changed",
-            409,
-        )
+    imported = sum(result["outcome"] == "imported" for result in results)
+    existing = sum(result["outcome"] == "existing" for result in results)
+    failed = [
+        {
+            "kind": result["kind"],
+            "id": result["source_id"],
+            "reason": (result["code"] if result["outcome"] == "unavailable" else result["outcome"]),
+        }
+        for result in results
+        if result["outcome"] not in {"imported", "existing"}
+    ]
     partial = any(result["outcome"] in {"unconfirmed", "not_attempted"} for result in results)
-    await _audit(request, "memory.seed", "partial" if partial else "ok", target)
-    return web.json_response(
-        _redact_memory_field(
-            {
-                "store": target,
-                "source_store": source or "default",
-                "results": results,
-                "partial": partial,
-            }
-        )
+    await _audit(
+        request,
+        "memory.seed",
+        "partial" if partial or failed else "ok",
+        f"{source_name}->{target}:{imported}/{existing}/{len(failed)} via={via}",
     )
+    body = {
+        "store": target,
+        "source_store": source_name,
+        "results": results,
+        "partial": partial,
+        "imported": imported,
+        "existing": existing,
+        "failed": failed,
+        "created": created,
+    }
+    # A 10,000-row result is redacted and encoded off the event loop.
+    text = await asyncio.to_thread(lambda: json.dumps(_redact_memory_field(body)))
+    return web.Response(text=text, content_type="application/json")

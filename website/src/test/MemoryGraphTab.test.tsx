@@ -98,6 +98,7 @@ vi.mock('../api/client', () => ({
     memoryGraphSearch: vi.fn(), memoryGraphSelect: vi.fn(),
     memoryRecords: vi.fn(), memoryRecordHistory: vi.fn(),
     memoryEditPreview: vi.fn(), memoryEditApply: vi.fn(),
+    memoryStores: vi.fn(), memorySeed: vi.fn(),
   },
 }))
 const motion = vi.hoisted(() => ({ reduced: false }))
@@ -176,7 +177,10 @@ beforeEach(() => {
   vi.mocked(api.memoryGraphSelect).mockResolvedValue({ status: 'ready', layout: 'L1', count: 0 } as never)
   vi.mocked(api.memoryRecords).mockResolvedValue({ entries: [RECORD], total: 1, has_more: false } as never)
   vi.mocked(api.memoryRecordHistory).mockResolvedValue({ entries: [], has_more: false, current_revision: 1 } as never)
+  vi.mocked(api.memoryStores).mockResolvedValue({ stores: [STORE_ROW('member-a'), STORE_ROW('member-juniper')], active: 'default' } as never)
+  vi.mocked(api.memorySeed).mockResolvedValue({ results: [], imported: 4321, existing: 3, failed: [], created: [] } as never)
 })
+const STORE_ROW = (name: string) => ({ name, is_default: false, lineage: 'crew', exists: true, semantic_count: 1, episodic_count: 0, lessons_count: 0, facets_supported: true, backup_count: 0, newest_backup: null, memory_version: 2, owner_member: name.replace('member-', '') })
 const RECORD = { kind: 'directive', id: 'bb', text: 'bb the whole lesson', revision: 'r1', source: 'manual' }
 /** Zoom in with the + key `times` times, at once (reduced motion). */
 async function zoomIn(g: FakeGraph, times: number) {
@@ -553,8 +557,31 @@ describe('the memory graph over every memory', () => {
     expect(store).toBe('member-a')
     expect(bbox[0]).toBeLessThan(bbox[2])
     const status = await screen.findByRole('status')
-    fireEvent.click(within(status).getByRole('button'))
+    fireEvent.click(within(status).getByRole('button', { name: 'Show in Memories' }))
     expect(jump).toHaveBeenCalledWith([], undefined, { bbox: bbox.join(','), layout: 'L1', count: 4321, kinds: undefined })
+  })
+
+  it('copies a box selection to another bot as the box query the Memories tab lists', async () => {
+    vi.mocked(api.memoryGraphSelect).mockResolvedValue({ status: 'ready', layout: 'L1', count: 4321 } as never)
+    renderTab()
+    await drawn()
+    const canvas = screen.getByTestId('memory-graph-canvas')
+    pointer('pointerdown', canvas, { button: 0, clientX: 10, clientY: 10 })
+    pointer('pointermove', window, { clientX: 200, clientY: 150 })
+    pointer('pointerup', window, { clientX: 200, clientY: 150 })
+    await waitFor(() => expect(api.memoryGraphSelect).toHaveBeenCalled())
+    const [, bbox] = vi.mocked(api.memoryGraphSelect).mock.calls[0]
+    const status = await screen.findByRole('status')
+    fireEvent.pointerDown(within(status).getByRole('button', { name: /^Copy to…/ }), { button: 0, ctrlKey: false, pointerType: 'mouse' })
+    const menu = await screen.findByRole('menu')
+    // The store being read is not a target.
+    expect(within(menu).queryAllByRole('menuitem').map(item => item.textContent)).not.toContain('a1')
+    fireEvent.click(await within(menu).findByRole('menuitem', { name: /juniper/ }))
+    await waitFor(() => expect(api.memorySeed).toHaveBeenCalledWith('member-a', 'member-juniper', {
+      selection: { query: { q: '', kind: 'all', filters: { box: bbox.join(','), box_layout: 'L1' } }, exclude: [] },
+    }))
+    expect(await screen.findByText(/Copied 4,321 to juniper/)).toBeVisible()
+    expect(screen.getByText(/3 already there\./)).toBeVisible()
   })
 
   it('carries the lit search through the box count and Memories hand-off', async () => {
@@ -572,7 +599,7 @@ describe('the memory graph over every memory', () => {
     const status = await screen.findByRole('status')
     const [, bbox] = vi.mocked(api.memoryGraphSelect).mock.calls[0]
     expect(api.memoryGraphSelect).toHaveBeenCalledWith('member-a', bbox, undefined, 'zebra')
-    fireEvent.click(within(status).getByRole('button'))
+    fireEvent.click(within(status).getByRole('button', { name: 'Show in Memories' }))
     expect(jump).toHaveBeenCalledWith([], undefined, { bbox: bbox.join(','), layout: 'L1', count: 1, kinds: undefined, q: 'zebra' })
     fireEvent.change(screen.getByRole('textbox'), { target: { value: 'otter' } })
     expect(screen.queryByRole('status')).toBeNull()

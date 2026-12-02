@@ -2644,10 +2644,34 @@ batches in order, shows running counts (copied, already there, failed) and ends
 on one result line. It stops at the first batch that is partial or refused, or a
 source page that fails to read. Each batch commits before the next is sent, so a
 stopped run keeps what it copied, and running it again skips those rows
-(`seed_item_if_absent` reports them `existing`). Per batch the server validates
-the complete selection before writing, copies without overwriting target
-identities, and reports outcomes with reasons and provenance. No row is
-selected automatically. This is selective copying, not V1 migration.
+(`seed_item_if_absent` reports them `existing`). The server re-reads every id
+from the source, copies without overwriting target identities, and reports
+outcomes with reasons and provenance. A source row that was forgotten since it
+was selected, or whose kind does not match, fails alone (`unavailable`, with a
+`code` of `source_forgotten` or `kind_mismatch`) and the rest of the batch
+still copies. No row is selected automatically. This is selective copying, not
+V1 migration.
+
+Copy to… is the same operation started from the store being read. On the
+Memories list it sits in the selection toolbar after Edit; on the Graph it sits
+on the box selection chip beside Show in Memories, and copies the box as the same list query its hand-off produces (`box`, `box_layout`, `box_kinds`), so a box drawn on an old layout is refused with `stale_memory_box`. Its picker lists only other bots'
+own (V2) memories with their face, name and count. Global memory and the store
+being read are never listed, and a store a memory provider replaces is shown
+but cannot be picked (the stores list marks it `provider_replaces`). Picking a
+store starts the copy and ends select mode. Hand-picked records (up to 500) go
+50 to a request and Cancel stops after the batch in flight; Select all matching
+(up to 10,000) sends the list query once as `selection: {query, exclude}`,
+which the server resolves against the source with
+`memory_edit.selection_identities` under the bulk edit's caps and copies 50 at a
+time. `items` and `selection` are mutually exclusive. A copy carries the
+source's `category`, `valid_from` and `valid_until`, so a fact that expired at
+the source does not come back as current. The response adds `imported`,
+`existing`, `failed: [{kind, id, reason}]` and `created: [{kind, id,
+revision}]`, the rows this request wrote. The result line under the toolbar
+stays until the page is left; its Forget the N copies re-reads `created` and
+forgets, through the bulk forget, only the copies whose revision is unchanged,
+counting the edited ones it keeps. The security log entry `memory.seed` names
+`<source>-><target>:<imported>/<existing>/<failed> via=page`.
 
 V1 fresh-session context keeps complete preferences and eligible project-scoped
 lessons as protected context. With `memory.inject_activity` on (the default) the
@@ -4518,7 +4542,7 @@ before reading transcript bodies, opening learned memory or billing a model.
 | GET | `/api/memory/context-preview?q=` | Preview injected semantic + episodic context, plus `session_start.parts` (`[{family, text}]`, family `memory`, `lessons` or `provider`): the blocks a session start admits from the store with `q` as its first message, from the session-start build itself |
 | GET | `/api/memory/observability?q=` | `stats` + `rejections` + `context_preview`, plus `reads` — the read-volume counters (see above). `reads` is resolved LAST, so it INCLUDES the reads this request itself performed; that is what lets a caller issue the same `q` twice and compare the two objects |
 | GET | `/api/memory/recall?q=` | V2 task recall with evidence. Explicit `store` requires the dashboard owner; the authenticated MCP path uses the owning session's canonical execution context and requires memory reads to be allowed. Invalid or unavailable member memory returns an explicit error |
-| POST | `/api/memory/seed` | Owner-only selective copy. Body: destination `store`, `source_store`, and 1–50 unique `{kind, id}` items. Destination must be V2; V1 and V2 sources are read-only inputs. Each response item reports imported, existing or rejected with its reason |
+| POST | `/api/memory/seed` | Owner-only selective copy. Body: destination `store`, `source_store`, and either 1–50 unique `{kind, id}` items or one `selection: {query, exclude}` resolved on the server (at most 10,000 rows). Destination must be V2; V1 and V2 sources are read-only inputs. Each response item reports imported, existing, unavailable or rejected with its reason; the body also counts `imported`/`existing`, lists `failed` and the `created` rows with their revisions |
 
 **The memory-mutation gate ("gated" above).** Every route that writes durable
 memory runs one cascade, `_memory_write_gate` in `dashboard/handlers/memory.py`, in
