@@ -275,6 +275,24 @@ To change whether a saved lesson applies in every session that uses its memory
 store (`always`) or only when the task is about it (`on_topic`), ask Kiro Crew: the `learn_update` tool
 changes that one setting in place and keeps the lesson's wording and history.
 
+### Pinned memory
+
+Tell the agent something must not be forgotten for the rest of a chat, and it keeps
+it as pinned memory; it can also decide that on its own. A line in the chat shows
+each entry added or removed. Every time the chat is compacted, all of it is sent to
+the agent again, nothing left out. When an entry stops applying, the agent removes
+it, and if the set grows large the agent is told to trim it. A switch in
+**Settings → Memory** turns this off; [Configuration](configuration.md) names the
+setting.
+
+A rule you teach in a chat is also kept with that chat, and a line in the chat
+says so. When the chat is compacted, those rules are sent to the agent first,
+before the other rules, so a correction you just made is not lost with the rest
+of the conversation. They are also sent again every 20 turns. Ask the agent to
+add a lesson to that list, remove one or change how often they are sent (5 to
+200 turns, or only after compactions). A switch in **Settings → Memory** turns
+this off; [Configuration](configuration.md) names the setting.
+
 ## Workspaces
 
 Markdown memory is workspace-scoped: each workspace stores `memory/preferences.md`, `memory/projects.md`, and `memory/history/{date}.md` beneath its workspace directory. Legacy JSONL lessons are also workspace-local; vector memory defaults to `memory.db` under the Kiro Crew data directory. Lessons are global unless their optional `repo_scope` restricts them to a project tree.

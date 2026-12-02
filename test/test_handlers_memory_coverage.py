@@ -433,6 +433,8 @@ class TestMemorySettings:
             "history_idle_hours": 2.5,
             "history_max_days": 14,
             "migrated": True,
+            # Not set on this config: the field default.
+            "session_reminders": "enforce",
         }
 
     @pytest.mark.asyncio

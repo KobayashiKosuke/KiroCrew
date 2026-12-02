@@ -67,6 +67,9 @@ PLAIN_READS = frozenset(
 # goes through the derivation seam. Keep this sorted; a stale entry fails too.
 PLUMBING: frozenset[tuple[str, str]] = frozenset(
     {
+        # Session reminders read back their own state rows (``meta.state``: keys and
+        # counts); no row text leaves the module.
+        ("kiro_crew/session_reminders.py", "read_newest_first"),
         # An app's test snapshotting a transcript it wrote, to assert it survives.
         (
             "kiro_crew/apps/builtins/auto_improvement/tests/test_auto_improvement_members.py",

@@ -271,4 +271,30 @@ def schemas() -> list[dict[str, Any]]:
                 "required": ["rule", "current", "applies"],
             },
         },
+        {
+            "name": "session_reminders",
+            "description": (
+                "Pinned memory: what this session must not forget. Every entry is "
+                "sent to you again, whole, after each compaction. Add one when the "
+                "person says it matters all session or you judge it does; remove it "
+                "(by id) once it no longer applies; list shows them. Keep it small."
+            ),
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "op": {"type": "string", "enum": ["list", "add", "remove"]},
+                    "text": {
+                        "type": "string",
+                        "maxLength": 2000,
+                        "description": "For add: the entry, one self-contained line.",
+                    },
+                    "id": {
+                        "type": "string",
+                        "maxLength": 16,
+                        "description": "For remove: the entry id list shows ('m1').",
+                    },
+                },
+                "required": ["op"],
+            },
+        },
     ]

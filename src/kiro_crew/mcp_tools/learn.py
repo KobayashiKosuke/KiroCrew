@@ -23,10 +23,9 @@ from typing import Any
 from urllib.parse import urlencode
 
 from kiro_crew import mcp_core
+from kiro_crew import session_reminders as session_reminders_limits
 from kiro_crew.lesson_validation import LESSON_REFUSED_AT_CAPACITY
-from kiro_crew.mcp_tools.catalog.learn import (  # noqa: F401
-    schemas,
-)
+from kiro_crew.mcp_tools.catalog.learn import schemas  # noqa: F401
 from kiro_crew.validation import MAX_RESPONSE_LEN
 
 
@@ -651,10 +650,65 @@ def learn_update(name: str, args: dict[str, Any]) -> str:
     return reply.format(**payload)
 
 
+#: What ``session_reminders`` answers for each refusal the route names.
+_REMINDER_REFUSALS = {
+    "off": "Pinned memory is off (memory.session_reminders).",
+    "restricted_session": "Pinned memory cannot be changed in this session mode.",
+    "empty": "Nothing added: the text is empty.",
+    "entry_too_long": "Nothing added: one entry holds at most {max:,} characters. Shorten it.",
+    "duplicate": "Nothing added: that text is already an entry.",
+    "set_full": (
+        "Nothing added: pinned memory would pass {hard:,} characters "
+        "(now {chars:,}). Remove entries that no longer apply first."
+    ),
+    "not_an_entry": "No entry has that id. List them with op=list.",
+}
+
+
+def _size_note(d: dict[str, Any]) -> str:
+    line = d.get("size_line")
+    return f"\n{line}" if isinstance(line, str) and line else ""
+
+
+def session_reminders(name: str, args: dict[str, Any]) -> str:
+    sk, err = mcp_core.require_strict_session_key(
+        "Refused: this session's identity could not be verified strictly, so its "
+        "pinned memory cannot be read or changed. Sub-agents have none of their own."
+    )
+    if err:
+        return err
+    op = args.get("op")
+    payload = {k: args[k] for k in ("op", "text", "id") if k in args}
+    d = mcp_core._post("/api/session-reminders", payload, session_key=sk)
+    if not isinstance(d, dict):
+        return "Error: the gateway did not answer."
+    if d.get("error"):
+        return f"Error: {d['error']}"
+    if d.get("ok") is not True:
+        reason = str(d.get("reason") or "")
+        text = _REMINDER_REFUSALS.get(reason, f"Refused: {reason or 'unknown reason'}")
+        return text.format(
+            max=session_reminders_limits.ENTRY_MAX_CHARS,
+            hard=int(d.get("hard_chars") or session_reminders_limits.HARD_CHARS),
+            chars=int(d.get("chars") or 0),
+        )
+    if op == "list":
+        rows = d.get("entries") or []
+        if not rows:
+            return "Pinned memory is empty."
+        lines = [f"[{row.get('id')}] {row.get('text')}" for row in rows]
+        lines.append(f"{d.get('count')} entries, {int(d.get('chars') or 0):,} characters.")
+        return "\n".join(lines) + _size_note(d)
+    if d.get("outcome") == "added":
+        return f"Added as {d.get('id')}." + _size_note(d)
+    return "Removed." + _size_note(d)
+
+
 HANDLERS: dict[str, Callable[[str, dict[str, Any]], str]] = {
     "memory_recall": memory_recall,
     "learn_add": learn_add,
     "learn_list": learn_list,
     "learn_remove": learn_remove,
     "learn_update": learn_update,
+    "session_reminders": session_reminders,
 }

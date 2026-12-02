@@ -43,6 +43,9 @@ LESSON_TIER_POLICY_MODES = ("off", "shadow", "enforce")
 #: ``memory.lesson_fold`` values; :mod:`kiro_crew.memory_lesson_fold` says what each does.
 LESSON_FOLD_MODES = ("off", "enforce")
 
+#: ``memory.session_reminders`` values; :mod:`kiro_crew.session_reminders` says what each does.
+SESSION_REMINDERS_MODES = ("off", "enforce")
+
 #: ``memory.rule_authority_order`` values; :mod:`kiro_crew.memory_rule_authority` says what each does.
 RULE_AUTHORITY_ORDER_MODES = ("off", "enforce")
 #: ``memory.relevance_rule`` values; :mod:`kiro_crew.memory_relevance_rule` says what each does.
@@ -682,6 +685,18 @@ class MemoryConfig:
             enum=list(LESSON_FOLD_MODES),
         ),
     )
+    session_reminders: str = field(
+        default="enforce",
+        metadata=_meta(
+            "Pinned Memory",
+            "Whether each session keeps pinned memory: entries the agent adds and "
+            "removes with the session_reminders tool, all sent again after every "
+            "compaction of that session. 'enforce' (default) keeps and sends them. "
+            "'off' stops sending and changing them; the entries already kept in each "
+            "chat stay.",
+            enum=list(SESSION_REMINDERS_MODES),
+        ),
+    )
     lesson_topic_index: str = field(
         default="off",
         metadata=_meta(
@@ -909,6 +924,13 @@ def lesson_fold_mode_from(raw: object) -> str:
     if isinstance(raw, str) and raw in LESSON_FOLD_MODES:
         return raw
     return str(field_default(MemoryConfig, "lesson_fold"))
+
+
+def session_reminders_mode_from(raw: object) -> str:
+    """A stored ``memory.session_reminders``, or the field default for anything unknown."""
+    if isinstance(raw, str) and raw in SESSION_REMINDERS_MODES:
+        return raw
+    return str(field_default(MemoryConfig, "session_reminders"))
 
 
 def lesson_topic_index_mode_from(raw: object) -> str:

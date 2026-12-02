@@ -5423,6 +5423,76 @@ Crossing a startup budget trims only complete lesson entries, never a partial ru
 
 Vector scoring builds one scorer per query (`_stored_similarity_scorer`) so the query vector and its norm are derived once instead of once per lesson — the same hoisting `_sqlite_vector_search` does for episodic rows. There is a numpy path and a stdlib fallback, because numpy is guarded by `_HAS_NUMPY`; both produce the same ranking. Stored lesson vectors are un-normalized (unlike episodic vectors, which are L2-normalized for FAISS inner-product scoring), so both norms are divided out per row rather than assuming unit length. A row whose vector has a different dimensionality than the query — a row written under a previous embedding model — is incomparable and scores 0.0, matching `_sqlite_vector_search` and `HybridRetriever._cosine_similarity`, rather than being truncated against the query's leading elements.
 
+### Pinned memory (`session_reminders.py`)
+
+Pinned memory is what one session must never forget. A compaction drops session
+start, and the re-sent rule block is ranked against the next turn's text inside the
+37,000-character rule budget, so nothing guarantees a given rule comes back. The agent
+keeps a small set of entries for its own session instead, and the whole set is sent
+again after every compaction. `memory.session_reminders` (`off` / `enforce`, default
+`enforce`) switches the whole feature; `off` stops sending and changing and leaves the
+state rows.
+
+- **Only the agent adds.** An entry goes in only through the tool's `add`, on the
+  agent's own judgement or because the person said so; nothing is added automatically
+  (a `learn_add` lesson is not an entry). An entry is free text, redacted and with its
+  whitespace collapsed (`clean_text`), and is not a lesson: it lives only in this
+  session's transcript.
+- **The agent removes.** `remove` takes an entry out by its id (`m1`, `m2`, …; ids are
+  never reused). An id gives the order the route kept the entry in. Adds sent in one
+  parallel batch have no send order the gateway can see, so their ids follow the order
+  each call takes the session's lock; none is lost.
+- **State lives in the transcript.** Every change appends one `notice` row with
+  `meta.kind = "session_reminders"` and `meta.state = {entries, next_id}`; each entry is
+  `{id, text, added_at}`. The row's visible text names the change in one line
+  ("Pinned memory added: <text>", 80 characters). The current state is the newest
+  such row, found by a backward scan each time it is needed (`load`): the live dashboard
+  window first, then the session's own transcript on disk, then its size-rotated archive. It is
+  never cached, so a deleted or replaced transcript takes its set with it. A read that
+  fails raises `ReadError`: the route answers 503 `read_failed` and changes nothing, and
+  a send is skipped that time, so an unreadable set is never taken for an empty one.
+  The gateway route is the only writer and runs one call per session at a time (a
+  per-session lock held from the read through the write); a change in a live dashboard
+  window is saved to disk (`flush_slot_now`) before the call answers. There is no file,
+  directory or sandbox leaf the agent could edit; the rows follow the transcript through
+  delete, restore, archive and fork.
+- **Sent whole, nothing cut**, opening with `[Kiro Crew pinned memory]`, one
+  `- [id] text` line per entry in the order they were added, the text scrubbed of
+  structural markers and of the block's own frame
+  (`markers.neutralize_pinned_memory_frame`), so an entry cannot close the block:
+  1. on the first prompt after a compaction or window rebuild, and on a slim resume, by
+     `context_assembly/turn.py` → `lessons_parts`, ahead of the owner preferences. It is
+     not part of the rule budget: the learned-corrections block that follows is the one
+     session start sent, and only its protected room shrinks by the block's size
+     (`compaction_lessons_block(reserved=...)`);
+  2. inside a running dashboard turn, right after a completed mid-turn compaction
+     (`session_events._on_compaction_status`, not on a synthesized terminal), steered
+     with the host-notice pattern: `client.steer(text, origin="automation")`, bounded by
+     `STEER_NOTICE_BOUND_SECS`, only where `supports_refusal_steer` holds
+     (`ACP_BACKENDS_STEER`), never through `steer_into_running_turn`. It is sent only
+     when that session's latest prompt build could carry lessons
+     (`note_reminders_gate`), and never in a temporary session; an incognito one gets it
+     as its next prompt would. The next-turn re-send still runs.
+
+  Both use the learned-corrections block's gates: nothing on a read-blocked turn, a
+  minimal-context turn, or where config or the caller's groups withhold lessons. There
+  is no periodic send between compactions.
+- **Size: a nudge, then a far-off stop.** Past `SOFT_CHARS` (6,000 characters of entry
+  text) the block and every tool answer carry one line with the count and size, asking
+  the agent to remove the entries that no longer apply. The number is about 10
+  person-taught rules at their p90 length (688 characters, from 456 such rules in one
+  real store) and 16% of the rule budget. An `add` that would take the set past
+  `HARD_CHARS` (30,000, 5x the soft line, about 54 rules at their median 556 characters,
+  still under the rule budget) is refused as `set_full` with the current size; one entry
+  past `ENTRY_MAX_CHARS` (2,000, about twice the longest rule seen) is `entry_too_long`;
+  the same text twice is `duplicate`. No entry is ever dropped.
+- **Tool `session_reminders`** (`kirocrew-core`, `mcp_tools/learn.py`), a stateless shim
+  over `POST /api/session-reminders` (strict internal path, attested caller via
+  `require_strict_session_key`): `list` (each entry's id and text, the count and size),
+  `add` (`text`), `remove` (`id`). A temporary session gets no reads, writes or sends; an
+  incognito one may `list` (as `learn_list` may) and is refused `add` and `remove` (as
+  `learn_add` and `learn_remove` are); with `off` every call answers `off`.
+
 ### Recurring tool failures (`failure_recurrence.py`)
 
 A source of CANDIDATE lessons, not a writer of them. `scan(log, now=, window=)`

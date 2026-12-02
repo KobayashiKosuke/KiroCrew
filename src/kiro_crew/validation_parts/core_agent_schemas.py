@@ -305,6 +305,17 @@ LEARN_UPDATE_SCHEMA = ToolSchema(
     ],
 )
 
+# ``session_reminders``: this session's pinned memory. The route refuses an entry
+# past its own length and size limits and says why, so only the types are checked here.
+SESSION_REMINDERS_SCHEMA = ToolSchema(
+    tool_name="session_reminders",
+    fields=[
+        FieldSpec("op", str, required=True, allowed=frozenset({"list", "add", "remove"})),
+        FieldSpec("text", str, max_len=2000),
+        FieldSpec("id", str, max_len=16),
+    ],
+)
+
 # The ``learn_list`` window. The bounds are the route's own (``LESSON_LIST_LIMIT``
 # / ``LESSON_LIST_LIMIT_MAX``), so a value the route would clamp is refused here
 # by name instead of quietly answering a different page than the one asked for.

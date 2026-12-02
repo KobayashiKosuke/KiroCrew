@@ -65,6 +65,10 @@ ROUTES: Final[dict[tuple[str, str], RouteAccess]] = {
     ("POST", "/api/aws-access"): RouteAccess("aws.access.confirm", UNSTABLE),
     # Internal secret only (strict internal; dashboard/handlers/app_agent_tools.py).
     ("GET", "/api/app-tools/list"): RouteAccess("apps.agent_tools.list", UNSTABLE),
+    # Strict internal path: the ``session_reminders`` tool's gateway leg, called with
+    # the internal secret for an attested session (handlers/session_reminders.py). It
+    # reads and changes only that session's pinned memory.
+    ("POST", "/api/session-reminders"): RouteAccess("memory.session_reminders.change", UNSTABLE),
     # App token, owner dashboard or internal caller may read (apps/browser_sites_routes.py).
     ("GET", "/api/apps/{name}/browser-sites"): RouteAccess("apps.browser_sites.read", UNSTABLE),
     # Owner dashboard only: 403 for an app token and an internal caller.
