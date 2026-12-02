@@ -179,10 +179,10 @@ FORBIDDEN_BEFORE_THE_LIST = (
 #: pads a control operator glued before an assignment, loads with the shell reader on every
 #: server, ``mcp-core`` included; that one file is the whole rise.
 PACKAGE_MODULE_CEILING = {
-    "mcp-core": 514,
-    "mcp-cron": 378,
-    "mcp-guide": 372,
-    "mcp-mate": 375,
+    "mcp-core": 515,
+    "mcp-cron": 379,
+    "mcp-guide": 373,
+    "mcp-mate": 376,
 }
 
 #: The modules that read the two live values in the spawn tools' descriptions. They are
