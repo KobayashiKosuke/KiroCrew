@@ -1105,6 +1105,7 @@ class VectorMemoryStore:
         expect_value_json: str | None = None,
         superseded_by: str | None = None,
         supersede_reason: str | None = None,
+        while_lessons_over: int | None = None,
     ) -> bool:
         """Tombstone a semantic memory entry with its full prior revision."""
         return _semantic.delete_semantic(
@@ -1114,6 +1115,7 @@ class VectorMemoryStore:
             expect_value_json=expect_value_json,
             superseded_by=superseded_by,
             supersede_reason=supersede_reason,
+            while_lessons_over=while_lessons_over,
         )
 
     def _retire_one_episodic(self, mem_id: str, text: str, superseded_by: str) -> None:
