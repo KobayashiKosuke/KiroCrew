@@ -1273,7 +1273,8 @@ Preview tab switches to **Agent browser** (`components/PreviewTabBody.tsx`), the
 chat card folds to one line ("Live/Replaying · host · Showing in side panel" and
 Bring back to chat), and the stage (`pages/chat/BrowserLiveStage.tsx`) shows the
 picture big; on a phone, or a page with no side panel, it is a full-screen sheet
-(`BrowserLiveSheet.tsx`). Local preview on the Preview tab's mode row, the Bring
+(`BrowserLiveSheet.tsx`), whose header row clears the macOS desktop window's
+traffic lights (`overlayTrafficLightInsetPx` in `lib/electron.ts`). Local preview on the Preview tab's mode row, the Bring
 back button on that row, the panel closing or leaving the tab all bring the
 picture back to the chat; the local preview stays mounted (hidden) throughout, so
 its page and annotation survive. The stage has a Full screen toggle
