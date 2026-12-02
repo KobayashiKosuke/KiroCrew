@@ -33,8 +33,8 @@ export const PROFILE_FACE_PX = 84
  *  the schedule create form. */
 type Pushed = 'about' | 'notes' | 'export' | 'copy' | 'spend' | 'new-schedule' | 'tab-page'
 
-/** A tab's own pages pushed over the card (the Goals tab's milestone, goal and
- *  check-in pages; the Profile tab's Settings page and the picker pages over
+/** A tab's own pages pushed over the card (the Goals tab's milestone and goal
+ *  pages; the Profile tab's Settings page and the picker pages over
  *  it). The tab keeps each page's state and renders it into that depth's host
  *  through a portal; the card owns the slide, the back control and Escape, so a
  *  tab page moves exactly like About and Notes do. Pages stack (iOS push): each
@@ -95,10 +95,9 @@ export interface CrewProfilePanelProps {
   /** Hold the head face's place but paint nothing: the page's flight copy is
    *  the one face on screen until it lands here. */
   faceHidden?: boolean
-  /** What wakes this crewmate WITHOUT a schedule, on the Schedules tab above the
-   *  list under its own "On its own" header (CrewOnItsOwn: the patrol over the
-   *  tasks it handed out). Absent when nothing does, and then the list stands
-   *  alone with no headers: most crewmates. */
+  /** The patrol over the tasks this crewmate handed out (CrewOnItsOwn), the
+   *  last row of the Schedules tab's Proactive section. Absent while no patrol
+   *  runs or is retained. */
   selfBody?: ReactNode
   /** The schedules that wake this crewmate, as the page already reads them. */
   schedules: CronJob[]
@@ -111,24 +110,24 @@ export interface CrewProfilePanelProps {
   /** The schedule CREATE form (the crew editor's own pane), pushed as a page.
    *  The card is a summary with doors, never a second source of truth. */
   newScheduleBody: ReactNode
-  /** The Heartbeat row at the top of the Schedules tab (CrewHeartbeatRow):
-   *  the one wake that is neither a schedule nor a goal check-in. */
+  /** The Heartbeat and goal check-in rows at the top of the Schedules tab's
+   *  Proactive section (CrewHeartbeatRow). */
   heartbeatBody?: ReactNode
   /** Whether that Heartbeat is on: the schedule list's empty line then says
    *  "No schedules yet" instead of "Nothing wakes this mate on its own yet",
    *  which the row above it would contradict. */
   heartbeatOn?: boolean
   /** Whether a goal check-in (daily, weekly or monthly) is on: it wakes the
-   *  mate too, so the empty line points to the Goals tab that lists it. */
+   *  mate too, so the empty line says only that there are no schedules. */
   checkInsOn?: boolean
-  /** A write from one of the "On its own" rows (Heartbeat or patrol) is in
+  /** A write from one of the Proactive rows (Heartbeat, check-in or patrol) is in
    *  flight: the tab rail refuses to leave Schedules until it settles (the
    *  host's leave guard refuses close and navigation the same way). */
   heartbeatBusy?: boolean
   sessionsBody: ReactNode
   notesBody: ReactNode
-  /** The Goals tab: the goals, the milestones, the check-in switches
-   *  and the reports (CrewGoalsPane). */
+  /** The Goals tab: the goals, the milestones and the reports
+   *  (CrewGoalsPane). */
   goalsBody?: ReactNode
   /** The crewmate's own settings group (CrewProfileSettings): permission, model,
    *  effort, the worker pair and the dashboard lock. They are set here, never in
@@ -184,7 +183,7 @@ function Tile({ icon, tone, label, value, title, onClick, testId }: {
  * the selected tab's word. Profile is a summary with doors (edit, description,
  * memory, workspace, notes) plus the crewmate's own settings (permission,
  * model, effort); Schedules is a readable list of
- * what wakes it, the Heartbeat row first; Sessions is the sessions it is driving; Goals is the goal
+ * what wakes it, its Proactive section (Heartbeat and check-ins) first; Sessions is the sessions it is driving; Goals is the goal
  * record the user and the crewmate share (CrewGoalsPane).
  *
  * It is a floating card over the right of the thread — a hover card, not a
@@ -581,22 +580,22 @@ export default function CrewProfilePanel(p: CrewProfilePanelProps) {
             )}
             {tab === 'schedule' && (
               <div className="flex flex-col gap-3">
-                {/* "On its own" is what wakes the mate without a schedule a
-                    person wrote: its Heartbeat first (`heartbeatBody`, the
-                    first row by the 2026-10-22 decision), then its patrol over
+                {/* "Proactive" is what wakes the mate without a schedule a
+                    person wrote (the 2026-12-02 decision): its Heartbeat and
+                    goal check-ins first (`heartbeatBody`), then its patrol over
                     the tasks it handed out (`selfBody`, only while one runs or
                     is retained). Two headers only when there is something
                     under the first: a lone "Your schedules" over the list
                     would name a split the reader cannot see. */}
                 {(p.selfBody || p.heartbeatBody) && (
                   <>
-                    <h3 className="text-[11px] font-semibold tracking-wide uppercase text-muted px-0.5" data-testid="crew-schedule-heading-self">{t('pages.membersPage.on_its_own')}</h3>
+                    <h3 className="text-[11px] font-semibold tracking-wide uppercase text-muted px-0.5" data-testid="crew-schedule-heading-self">{t('pages.membersPage.schedule_proactive')}</h3>
                     {p.heartbeatBody}
                     {p.selfBody}
                     <h3 className="text-[11px] font-semibold tracking-wide uppercase text-muted px-0.5 mt-1" data-testid="crew-schedule-heading-yours">{t('pages.membersPage.your_schedules')}</h3>
                   </>
                 )}
-                <CrewScheduleList jobs={p.schedules} loading={p.schedulesLoading} error={p.schedulesError} nowTs={p.nowTs} onOpenAll={p.onOpenSchedule} onOpenJob={p.onOpenScheduleJob} onCreate={() => push('new-schedule')} selfWaking={p.heartbeatOn || !!p.selfBody} checkInsOn={p.checkInsOn} />
+                <CrewScheduleList jobs={p.schedules} loading={p.schedulesLoading} error={p.schedulesError} nowTs={p.nowTs} onOpenAll={p.onOpenSchedule} onOpenJob={p.onOpenScheduleJob} onCreate={() => push('new-schedule')} selfWaking={p.heartbeatOn || p.checkInsOn || !!p.selfBody} />
               </div>
             )}
             {tab === 'sessions' && p.sessionsBody}

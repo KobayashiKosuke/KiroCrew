@@ -1,25 +1,29 @@
 /**
- * The crewmate's Heartbeat, on the Schedules tab of its Profile card.
+ * The Proactive section of a Bot's Schedules tab: its Heartbeat and its three
+ * goal check-ins (Daily Goal Reminder, Weekly report, Monthly review), the
+ * wakes that come from the Bot's own record rather than a schedule a person
+ * wrote (Zezhen Xu, 2026-12-02, issue #46206).
  *
  * The Heartbeat wakes the mate every 30/60/120/240 minutes to move its own work
  * forward: it is the one thing that wakes the mate without a person or a goal
  * check-in asking, which is what the Schedules tab lists, so it lives there
  * (Zezhen Xu, 2026-10-22, issue #23262) and not among the Goals tab's
- * check-ins. Its switch and interval are still fields of the goal record's
+ * check-ins. Every switch and picker here is a field of the goal record's
  * `schedules` (`PUT /api/members/{slug}/goals/schedules`, one gateway-owned
- * cron per switch), so this row reads and writes the same record the Goals
- * tab does; with no goal the switch is disabled, as the check-ins are. Its
- * active hours (`active_from` up to `active_to`, whole hours) keep the wakes
+ * cron per switch), read through the one goals query the Goals tab shares;
+ * with no goal every switch is disabled, since a check-in reads the goal. The
+ * Heartbeat's active hours (`active_from` up to `active_to`, whole hours) keep the wakes
  * to part of the day (Bolin Chen, 2026-11-13, issue #35019).
  */
-import { useLayoutEffect, useRef } from 'react'
+import { useId, useLayoutEffect, useRef, type ReactNode } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { HeartPulse } from 'lucide-react'
+import { CalendarDays, CalendarRange, HeartPulse, Sun, type LucideIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { api, type GoalSchedules, type MemberGoals } from '../../api/client'
 import { Toggle } from '../../components/ui'
 import SimpleSelect from '../../components/SimpleSelect'
 import ErrorNotice from '../../components/ErrorNotice'
+import { fmtWeekday } from '../../i18n/format'
 import { cn } from '../../lib/utils'
 import { HEARTBEAT_INTERVALS, fmtInterval, memberGoalsKey, useMemberGoals, wakesPerDay } from './CrewGoals'
 
@@ -29,6 +33,12 @@ const HOUR_PICKER_STYLE = { width: '6.5rem' } as const
 /** Whole hours 0-24, written as the Goals tab writes a check-in time. */
 const HOURS = Array.from({ length: 25 }, (_, h) => h)
 const fmtHour = (h: number) => `${String(h).padStart(2, '0')}:00`
+/** On the wrapper, not the trigger: on touch the native `<select>` is `w-full`
+ *  inside a block wrapper, so a width on the control left its chevron at the
+ *  row's far edge, and a fixed height clipped the 16px touch text. */
+const DAY_PICKER_STYLE = { width: '11rem' } as const
+const WEEKDAYS = [1, 2, 3, 4, 5, 6, 0] as const
+const MONTH_DAYS = Array.from({ length: 28 }, (_, i) => i + 1)
 
 /** `onBusyChange` publishes an in-flight write into the Profile card's leave
  *  guard (the Goals tab's `onDraftStateChange`, same shape: this row never
@@ -38,6 +48,7 @@ export default function CrewHeartbeatRow({ slug, member, onBusyChange }: { slug:
   const { t } = useTranslation()
   const qc = useQueryClient()
   const q = useMemberGoals(slug, member)
+  const timeId = useId()
   // Synchronous latch, as the Goals tab's: a second flip in the same tick
   // cannot race the pending write.
   const busyRef = useRef(false)
@@ -68,6 +79,25 @@ export default function CrewHeartbeatRow({ slug, member, onBusyChange }: { slug:
   // A start at or past the end moves the end to the hour after it, so the
   // window is never empty; the end picker offers only hours after the start.
   const setFrom = (h: number) => set(h < to ? { active_from: h } : { active_from: h, active_to: h + 1 })
+  const anyCheckIn = sched.daily || sched.weekly || sched.monthly
+  // One check-in row in the Heartbeat row's grammar: its tile, its name with
+  // when it runs, its switch, and its picker under it while it is on.
+  const checkIn = (key: 'daily' | 'weekly' | 'monthly', Icon: LucideIcon, tone: string, label: string, when: string, picker?: ReactNode) => {
+    const isOn = sched[key]
+    return (
+      <div className="border-t border-border first:border-t-0 px-3.5 py-3 flex flex-col gap-2.5" data-testid={`crew-checkin-${key}`} data-on={isOn ? 'true' : 'false'}>
+        <div className="flex items-center gap-3 min-w-0">
+          <span className={cn('w-8 h-8 rounded-[9px] grid place-items-center shrink-0', isOn ? tone : 'bg-bg-hover text-muted')} aria-hidden="true"><Icon size={15} /></span>
+          <span className="flex-1 min-w-0 leading-tight">
+            <span className={cn('block text-[13px] font-semibold', hasGoal ? 'text-text' : 'text-muted')}>{label}</span>
+            {isOn && <span className="block text-[12px] text-muted">{when}</span>}
+          </span>
+          <Toggle checked={isOn} disabled={!hasGoal || busy} onChange={v => set({ [key]: v } as Partial<GoalSchedules>)} label={label} />
+        </div>
+        {isOn && picker}
+      </div>
+    )
+  }
   return (
     <div className="flex flex-col gap-2" data-testid="crew-heartbeat">
       {save.isError && <ErrorNotice message={t('pages.membersPage.goals_save_failed')} askAgent testId="crew-heartbeat-error" />}
@@ -119,6 +149,46 @@ export default function CrewHeartbeatRow({ slug, member, onBusyChange }: { slug:
               style={HOUR_PICKER_STYLE}
             />
           </div>
+        )}
+      </div>
+      <div className="rounded-2xl border border-border bg-bg overflow-hidden" data-testid="crew-checkins">
+        {checkIn('daily', Sun, 'bg-warn-subtle text-warn-text', t('pages.membersPage.goals_daily'), sched.time)}
+        {checkIn('weekly', CalendarDays, 'bg-info-subtle text-info-text', t('pages.membersPage.goals_weekly'), `${fmtWeekday(sched.weekday === 0 ? 7 : sched.weekday, 'long')} · ${sched.time}`, (
+          <SimpleSelect
+            options={WEEKDAYS.map(String)}
+            optionLabels={WEEKDAYS.map(d => fmtWeekday(d === 0 ? 7 : d, 'long'))}
+            value={String(sched.weekday)}
+            onChange={v => set({ weekday: Number(v) })}
+            disabled={!hasGoal || busy}
+            aria-label={t('pages.membersPage.goals_weekday')}
+            style={DAY_PICKER_STYLE}
+          />
+        ))}
+        {checkIn('monthly', CalendarRange, 'bg-accent-subtle text-accent', t('pages.membersPage.goals_monthly'), `${t('pages.membersPage.goals_month_day_option', { day: sched.month_day })} · ${sched.time}`, (
+          <SimpleSelect
+            options={MONTH_DAYS.map(String)}
+            optionLabels={MONTH_DAYS.map(day => t('pages.membersPage.goals_month_day_option', { day }))}
+            value={String(sched.month_day)}
+            onChange={v => set({ month_day: Number(v) })}
+            disabled={!hasGoal || busy}
+            aria-label={t('pages.membersPage.goals_month_day')}
+            style={DAY_PICKER_STYLE}
+          />
+        ))}
+        {anyCheckIn && (
+          <label htmlFor={timeId} className="flex items-center gap-3 border-t border-border px-3.5 py-2.5 text-[13px] text-text">
+            <span className="flex-1">{t('pages.membersPage.goals_time')}</span>
+            <input
+              id={timeId}
+              type="time"
+              aria-label={t('pages.membersPage.goals_time')}
+              value={sched.time}
+              disabled={!hasGoal}
+              onChange={e => { if (e.target.value) set({ time: e.target.value }) }}
+              className="h-8 rounded-lg border border-border bg-bg px-2 text-[13px] text-text focus-ring"
+              data-testid="crew-checkins-time"
+            />
+          </label>
         )}
       </div>
     </div>

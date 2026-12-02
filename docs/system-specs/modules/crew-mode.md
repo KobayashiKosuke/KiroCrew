@@ -2885,9 +2885,9 @@ prompt arms over the tasks it handed out, or the gateway's default patrol after
 a bind -- active, or retained after a stop that is not a finish (`patrolLoopOf`
 in `CrewOnItsOwn.tsx`: a loop that ended on `monitor_terminal` or
 `stop_sentinel` has nothing left to watch and cannot be revived, so it is no
-row), the tab's **On its own** header holds one more row after the Heartbeat row,
-**Watching its tasks** (the Heartbeat keeps the first row, decided 2026-10-22);
-with no such loop the Heartbeat row alone sits under that header. The row is in the
+row), the tab's **Proactive** header holds one more row after the Heartbeat and
+check-in rows, **Watching its tasks** (decided 2026-12-02, docs/decisions);
+with no such loop the Heartbeat and check-in rows alone sit under that header. The row is in the
 schedule row's grammar: the state pill reads **Running** or **Paused**; line two
 says what wakes it ("Wakes when a task reports back, or every 15 min", the
 loop's interval in short unit words, so a translation reads `15 分ごと`, never
@@ -2926,15 +2926,15 @@ the write settles. A pull-request watch or a plain timer on the slot marks the
 avatar but is no row here: that is the chat composer's popover's surface. The
 row renders no prompt, wake text, sentinel path or session key.
 
-Under the same **On its own** header, first, sits the **Heartbeat**
-row (`CrewHeartbeat.tsx`, `CrewHeartbeatRow`, mounted through the card's
-`heartbeatBody`); the header pair renders whenever either body is present, and
-the list stands alone with neither. Then, under **Your schedules**, the next
-enabled wake, then one `CrewScheduleList` row
-per schedule attributed to this mate. The Heartbeat sits here, not among the
-Goals tab's check-ins (decided 2026-10-22, docs/decisions): it is the one wake
-that is neither a schedule a person wrote nor a goal check-in, and "what wakes
-this Bot on its own" is this tab's question. The row is a full-width card: a
+Under the same **Proactive** header, first, sit the **Heartbeat** row and the
+three goal **check-ins** (`CrewHeartbeat.tsx`, `CrewHeartbeatRow`, mounted
+through the card's `heartbeatBody`); the header pair renders whenever either
+body is present, and the list stands alone with neither. Then, under **Your
+schedules**, the next enabled wake, then one `CrewScheduleList` row
+per schedule attributed to this mate. The Heartbeat and the check-ins sit here,
+and the Goals tab has no Check-ins card (decided 2026-12-02, docs/decisions,
+superseding 2026-10-22): each wakes the Bot without a schedule a person wrote,
+and "what wakes this Bot on its own" is this tab's question. The Heartbeat row is a full-width card: a
 tinted tile, its name, the line "Every 1 hr, finds work on its own" with its
 interval and, while it is on, "Each run uses credits. · up to 12 runs a day"
 (the daily bound, `wakesPerDay`), and its switch at the right (a switch state,
@@ -2946,12 +2946,21 @@ start, up to 24:00), 00:00 to 24:00 by default. A start at or past the end moves
 the end to the hour after it, so the window is never empty, and the daily bound
 on the line and on each interval option counts only the wakes inside the window
 (`wakesPerDay(interval, from, to)`: 08:00 to 20:00 hourly reads "up to 12 runs a
-day"). With no goal the switch is disabled and
-the row says "Set a goal to turn these on.", as the check-ins do. The row reads
-and writes the goal record's `schedules` (`useMemberGoals`,
+day"). Under it a second card (`crew-checkins`) holds the three check-ins in
+the same row grammar: **Daily Goal Reminder** (a sun tile), **Weekly report**
+(a calendar tile) and **Monthly review** (a calendar-range tile), each with its
+switch at the right, off by default; an on row tints its tile and says when it
+runs under its name ("09:00", "Monday · 09:00", "Day 3 · 09:00"), and the
+weekly row shows its weekday picker and the monthly row its day-of-month
+picker (days 1 to 28) under it while on. While any check-in is on, a **Time**
+row at the card's foot holds the one run time all three share. With no goal
+every switch and picker is disabled and the Heartbeat row says "Set a goal to
+turn these on." once for the section, because a check-in reads the goal. The
+rows read and write the goal record's `schedules` (`useMemberGoals`, the one
+goals query the Goals tab shares, so there is no second fetch;
 `PUT /api/members/{slug}/goals/schedules`, one gateway-owned cron per switch,
-`dashboard/goal_reminder.py`), the same record the Goals tab's check-ins use,
-serializing its own writes. A failed read shows the goals load-failed notice
+`dashboard/goal_reminder.py`), through one mutation that serializes their
+writes. A failed read shows the goals load-failed notice
 where the row would be (this tab has no other surface for that record); a
 failed save shows the agent hand-off notice. A write in flight is published
 as busy into the card's leave guard through the Goals pane's publisher (the
@@ -2959,10 +2968,8 @@ two bodies are never mounted together), so close, navigation and the tab rail
 refuse to leave Schedules until it settles. While the Heartbeat is on, the
 schedule list's empty line reads "No schedules yet." (`schedule_none_self_waking`)
 instead of "Nothing wakes this Bot on its own yet.", which the row above
-would contradict. While a goal check-in (daily, weekly or monthly) is on, it
-reads "No schedules yet. This bot's goal check-ins (Goals tab) also wake it."
-(`schedule_none_check_ins`): the check-ins wake the Bot but are listed only on
-its Goals tab. The New schedule page's empty line follows the same rule. Each row states its name, active/paused/
+would contradict, and so it does while a goal check-in (daily, weekly or
+monthly) is on. The New schedule page's empty line follows the same rule. Each row states its name, active/paused/
 running state, cadence, previous run, result, and next run. A failed list read
 shows an actionable `ErrorNotice` above any retained rows instead of replacing
 them. A failed previous run remains an inline row status and also produces one
@@ -3256,7 +3263,7 @@ draft guard, so a veto neither remounts the card nor loses its pushed form.
   own words, empty while the goals read has no `spend`) before its chevron.
   Tapping it pushes the spend page (`pushed === 'spend'`, titled **Credits
   used**) holding `CrewSpendSections`: the Credits used card, then Usage;
-- the Goals tab has **two pages**. The first only shows state, in four sections,
+- the Goals tab has **two pages**. The first only shows state, in three sections,
   each card opening with its header as the FIRST row, a hairline under it
   (`SectionHeader`: the icon on a tinted tile at the Profile tab's `Tile`
   size, 36px, then the title in sentence case; a count or an action rides at
@@ -3267,15 +3274,12 @@ draft guard, so a veto neither remounts the card nor loses its pushed form.
   `+` circle in accent, always shown, which opens the New goal modal below,
   not an editor), **Milestones** (each row a door to its own page: the
   latest reading large, every earlier update, Edit milestone and Remove
-  milestone; the count at the header's right), **Check-ins** (the three tiles in
-  a row saying on or off and when they run, inside ONE button that is the door
-  to the Check-ins page, so the row carries one control and a screen reader
-  hears every tile's state as its name; "Set a goal to turn these on." above
-  the tiles while there is no goal), and
+  milestone; the count at the header's right), and
   **Reports**.
-  The **Heartbeat** is NOT on this tab (see the Schedules tab above, decided
-  2026-10-22): it wakes the Bot to find its own work, which is what Schedules
-  lists, where the goal check-ins read on the work. The
+  The **Heartbeat** and the goal **check-ins** are NOT on this tab: they are
+  the Schedules tab's Proactive section (see the Schedules tab above, decided
+  2026-12-02), because each wakes the Bot on its own, which is what Schedules
+  lists. The
   goal colours are five theme tile hues (`--tile-blue`, `--tile-purple`,
   `--tile-pink`, `--tile-teal`, `--tile-indigo`), never the ok/warn green and
   yellow, picked by list position and cycling past five; a goal's number always
@@ -3285,7 +3289,7 @@ draft guard, so a veto neither remounts the card nor loses its pushed form.
   control as About and Notes); outside the card the page replaces the first
   page with its own back control. A removed milestone or goal returns to the
   first page, where its Undo row is. Error notices offer the existing agent
-  hand-off for draft-free check-in, Undo, milestone-removal and New-goal-send
+  hand-off for draft-free Undo, milestone-removal and New-goal-send
   failures, but keep it off while a goal or milestone form holds unsaved text.
   Goal and milestone drafts publish dirty/busy state into Profile's
   existing leave and automatic-placement guards. Close, Back, Cancel, leaving
@@ -3346,7 +3350,7 @@ draft guard, so a veto neither remounts the card nor loses its pushed form.
   (another harness, or a switched-off server) say the chat cannot save a goal
   and that picking KAS as Agent harness under Settings on the Profile tab gives
   it the tool, and never send the user to this tab to add one. The Bot's no-tools
-  prompts name the Schedules tab for the Heartbeat
+  prompts name the Schedules tab's Proactive section for the Heartbeat and the check-ins
   (`context_assembly/member._NO_MATE_TOOLS_IDENTITY`, `goal_setup`,
   `mcp_mate`'s `set_check_ins` description). The former **Add something {name} should track** row is
   gone from this tab (same decision): what the Bot tracks is an item in its
@@ -3354,7 +3358,8 @@ draft guard, so a veto neither remounts the card nor loses its pushed form.
 - three **check-ins**, each its own switch, off by default and disabled without
   a goal, sharing one time of day: **Daily Goal Reminder**, **Weekly
   report** (a weekday) and **Monthly review** (a day of the month, 1-28)
-  (`PUT .../goals/schedules`); each row is its label and its toggle, and the
+  (`PUT .../goals/schedules`), shown in the Schedules tab's Proactive section
+  (above); each row is its label and its toggle, and the
   weekday and day-of-month pickers show under their switch only while it is on
   (disabled with no goal). Each switch keeps exactly one gateway schedule of
   its own (`managed_by` `goal-<cadence>:<slug>`, `dashboard/goal_reminder.py`),
@@ -3585,9 +3590,9 @@ draft guard, so a veto neither remounts the card nor loses its pushed form.
   `interval_minutes_text` built from `HEARTBEAT_INTERVALS`, in the
   `set_check_ins` and card-kind text, which tells the Bot to write it to
   the user that way and, since the card has no timing control, to point at the
-  Goals tab's Check-ins (where each check-in is switched off on its own and
-  its time changed) and the Schedules tab's Heartbeat row (its switch and
-  interval) rather than at the card; the Goals tab's `fmtInterval` gives the same English
+  Schedules tab's Proactive section (where each check-in is switched off on its
+  own and its time changed, and the Heartbeat row has its switch and interval)
+  rather than at the card; the Goals tab's `fmtInterval` gives the same English
   words through `Intl` short units,
   writing through the schedules route, which is a
   card-hooked route (`change_card_catalog.HOOKED_ROUTES`) like the goal and
@@ -3680,8 +3685,8 @@ draft guard, so a veto neither remounts the card nor loses its pushed form.
   `goal_reminder.is_reminder_job`); the switches are their only control;
 - the **Heartbeat**, a fourth cadence of the same record (`member_goals.CADENCE_HEARTBEAT`; related:
   the RFC "Mate heartbeat", rfc-crewmate-heartbeat.md under
-  docs/request-for-change; its switch is the Schedules tab's row, not a Goals
-  tab check-in), off by default and
+  docs/request-for-change; its switch is the first row of the Schedules tab's
+  Proactive section, above the check-ins), off by default and
   disabled without a goal like the other three. A record written before it reads
   with `heartbeat` off and `interval` 60, and with no `heartbeat_offer` (the
   answer to a goal card's Heartbeat checkbox, `accepted` or `declined`; any
@@ -3740,7 +3745,7 @@ draft guard, so a veto neither remounts the card nor loses its pushed form.
   an unreadable card store counts as no card), the prompt drops new milestones
   from its next steps and says the card already waits on the user, so a wake
   does not propose a second card.
-  Changing the interval or the active hours replaces that schedule. On the check-ins page the switch
+  Changing the interval or the active hours replaces that schedule. On the Schedules tab the switch
   carries the line that each run uses credits with that interval's daily bound,
   and the interval picker shows under it while it is on, each option naming its
   own bound ("Every 1 hr · up to 24 runs a day"). Only the owner's schedules route and an applied
@@ -4060,7 +4065,7 @@ entrypoint has no dashboard and does not run it) and settles that without any
 UI — removal only; nothing is created or rebound. Each removed row then gets
 the teardown a delete runs (`crew_removal._remove_member_leftovers`, from
 `_kick_crewmate_prune` before the gate opens): a staged avatar and the goal
-check-ins switched on from its Goals tab go with it, resolved from the
+check-ins switched on from its Schedules tab go with it, resolved from the
 sync-shaped record the row was judged as. The pass itself:
 
 - **Candidate** = a row that is exactly what the sync wrote: its name is its
