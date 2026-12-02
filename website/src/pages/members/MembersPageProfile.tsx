@@ -38,7 +38,7 @@ import { i18nT } from '../../i18n/t'
 import CrewOnItsOwn, { patrolLoopOf } from './CrewOnItsOwn'
 import ErrorNotice from '../../components/ErrorNotice'
 import CrewProfilePanel, { type ProfileTab } from './CrewProfilePanel'
-import CrewGoalsPane, { useMemberGoals } from './CrewGoals'
+import CrewGoalsPane, { CrewSpendSections, spendSummary, useMemberGoals } from './CrewGoals'
 import CrewHeartbeatRow from './CrewHeartbeat'
 import { sendTurn } from '../../chat-core/transport/sendTurn'
 import { createPortal } from 'react-dom'
@@ -760,6 +760,8 @@ export function MembersPageProfileCard({
       onOpenMemory={memberMemoryDisplay(activeView) === 'private' && activeView.memory_store
         ? () => { const destination = memoryRoute({ store: activeView.memory_store ?? '' }); leave(() => navigate(destination), destination) }
         : undefined}
+      spendBody={activeSlug && activeMemberName ? <CrewSpendSections slug={activeSlug} member={activeMemberName} name={crewDisplayName(activeView ?? active)} /> : null}
+      spendValue={spendSummary(profileGoalsQuery.data?.spend, t)}
       initialTab={profile.tab}
       schedules={schedulesForActive}
       schedulesLoading={schedulesCountQuery.isPending}
