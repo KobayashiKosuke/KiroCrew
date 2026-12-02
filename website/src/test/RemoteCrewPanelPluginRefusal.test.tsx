@@ -261,6 +261,31 @@ describe('RemoteCrewPanel sandbox refusal copy', () => {
 
     expect(await screen.findByText(/temporary limit/)).toBeInTheDocument()
     expect(screen.queryByText(/user namespaces are disabled on this host/)).not.toBeInTheDocument()
+    expect(screen.queryByTestId('aws-check-sandbox-fix')).not.toBeInTheDocument()
+  })
+
+  it('gives the AppArmor fix and the last-resort opt-out as commands to copy', async () => {
+    await openRefused('no_backend', 'apparmor_userns')
+
+    expect(await screen.findByText(/an AppArmor setting on this computer stops the sandbox/)).toBeInTheDocument()
+    expect(screen.queryByText(/Run kirocrew doctor/)).not.toBeInTheDocument()
+    const fix = screen.getByTestId('aws-check-sandbox-fix')
+    const commands = within(fix).getAllByText((_, el) => el?.tagName === 'CODE').map(el => el.textContent)
+    expect(commands).toEqual([
+      'kirocrew service install',
+      'kirocrew config set agent.sandbox_allow_unsandboxed_exec true',
+    ])
+    expect(fix).toHaveTextContent(/This command needs sudo/)
+    expect(fix).toHaveTextContent(/Last resort/)
+  })
+
+  it('offers only the opt-out when the probe names no AppArmor denial', async () => {
+    await openRefused('no_backend', '')
+
+    expect(await screen.findByText(/has no sandbox for the aws command/)).toBeInTheDocument()
+    const fix = screen.getByTestId('aws-check-sandbox-fix')
+    expect(within(fix).queryByText('kirocrew service install')).not.toBeInTheDocument()
+    expect(within(fix).getByText('kirocrew config set agent.sandbox_allow_unsandboxed_exec true')).toBeInTheDocument()
   })
 })
 

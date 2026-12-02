@@ -61,6 +61,7 @@ from kiro_crew.platform.defaults import RecipientMoved
 from kiro_crew.platform.interfaces import BUILTIN_PROVISIONER_ID
 from kiro_crew.platform.provisioner_listing import offered_provisioners
 from kiro_crew.sandbox import (
+    REMEDY_APPARMOR_USERNS,
     REMEDY_USERNS_CAP_ZERO,
     SandboxCeilingUnsealable,
     SandboxUnavailableError,
@@ -476,6 +477,12 @@ def _sandbox_unavailable_response(
             "another sandbox already confines this gateway, so it cannot start its "
             f"own sandbox for the aws command and {not_sent} Start the gateway "
             "outside that sandbox."
+        )
+    elif exc.remedy == REMEDY_APPARMOR_USERNS:
+        reason = (
+            "an AppArmor setting on this computer stops the sandbox for the aws "
+            f"command, so {not_sent} Run `kirocrew service install` (it needs sudo) "
+            "in a terminal for the fix."
         )
     else:
         reason = (
