@@ -403,14 +403,40 @@ async def stop_turn(
                     logger.warning("on_soft hook failed for %s", key, exc_info=True)
             return "soft"
         if outcome == "no_turn":
-            logger.info("stop_turn outcome=idle session=%s (no active turn)", key)
-            return "idle"
-        logger.info(
-            "stop_turn outcome=escalated-to-hard session=%s " "cancel_result=%r elapsed=%.2fs",
-            key,
-            outcome,
-            self._deps.monotonic() - t0,
-        )
+            # ``no_turn`` means the provider's Python-side turn flag reads
+            # inactive. But a prior ``cancel()`` (``_cancelled``) or a synthetic
+            # terminal (the turn ceiling, the cancel-unacked recovery, consumer
+            # abandonment) can leave that flag inactive while kiro-cli is still
+            # running the prompt on a live runtime the recovery deliberately did
+            # not kill (shared-runtime co-tenants). ``has_unfinished_turn`` reads
+            # the native turn's done boundary independent of that flag, so it
+            # stays True while the backend is still running the turn. When it is,
+            # reporting idle leaves the turn running and makes every Stop a no-op
+            # that only ``session_close`` can end. Fall through to the hard reset
+            # instead, which ends THIS session's own backend as ``session_close``
+            # does and is co-tenant-safe (``_select_shared_children``). A Kiro
+            # Cloud turn runs off this process and is excluded: a local reset
+            # would not end it.
+            provider = session.provider
+            native_running = getattr(
+                provider, "turn_survives_disconnect", False
+            ) is not True and self._deps.provider_has_unfinished_turn(provider)
+            if not native_running:
+                logger.info("stop_turn outcome=idle session=%s (no active turn)", key)
+                return "idle"
+            logger.warning(
+                "stop_turn: %s reports no active turn to cancel but its native turn "
+                "is still running on a live runtime; escalating to a hard reset so "
+                "Stop ends it",
+                key,
+            )
+        else:
+            logger.info(
+                "stop_turn outcome=escalated-to-hard session=%s " "cancel_result=%r elapsed=%.2fs",
+                key,
+                outcome,
+                self._deps.monotonic() - t0,
+            )
 
     # Abort pooled gateway work before killing the owning provider.
     await owner._send_abort_for_session(key, session)

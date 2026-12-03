@@ -165,7 +165,16 @@ The sequence:
 3. Otherwise `provider.cancel(wait_ack_timeout=budget)`.
    - `"acked"`: set `session.prev_turn_cancelled = True`, await `on_soft`, return
      `"soft"`.
-   - `"no_turn"`: return `"idle"`.
+   - `"no_turn"`: the provider's Python-side turn flag reads inactive. A prior
+     `cancel()` or a synthetic terminal (the turn ceiling, the cancel-unacked
+     recovery, consumer abandonment) can set that flag inactive while kiro-cli is
+     still running the prompt on a live runtime the recovery deliberately did not
+     kill (shared-runtime co-tenants). So when the native turn is still unfinished
+     (`provider.has_unfinished_turn()`, and NOT a Kiro Cloud turn that
+     `turn_survives_disconnect` — a local reset would not end that one), fall
+     through and escalate to the hard kill, which ends this session's own backend
+     the way `session_close` does; otherwise return `"idle"`. Without this a Stop
+     is a no-op that only `session_close` can end (B063).
    - `"timeout"` or `"error"`: fall through and escalate.
 4. Hard kill: push an abort frame to gatewayd for the session's runtime PIDs, then
    `reset(key)`, then fire a background respawn, then await `on_hard`, and return
@@ -246,8 +255,10 @@ outlives its provider turn. For that last one the press waits the soft-stop budg
 the slot `running` press after press.
 A genuine in-flight turn whose cooperative cancel does not confirm answers
 `stop_turn` with a non-acked outcome instead, which escalates to the hard kill on
-its own (step 2 above); `"idle"` is the signal that there is no provider turn to
-kill, so the handler names the state rather than forcing a reset.
+its own (step 2 above). A `"no_turn"` whose native turn is still running escalates
+inside `stop_turn` too (step 3 above), so by the time `"idle"` reaches this
+handler the provider genuinely holds no running turn to kill — the handler names
+the state rather than forcing a reset.
 That settle, and the `"compacting"` undo, apply only while `_stop_generation`
 still equals the value this press claimed. A turn end can reset the posture
 during the `stop_turn` await and a later press can claim a new generation or
