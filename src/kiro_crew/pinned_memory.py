@@ -151,7 +151,10 @@ def clean_text(raw: str) -> str:
     """*raw* redacted and with its whitespace collapsed, as an entry stores it."""
     from kiro_crew.security import redact
 
-    return " ".join(redact(raw).split())
+    # Collapsed before redaction too: collapsing can join a secret's parts into a shape
+    # the transcript's own redaction then rewrites, and the stored row must already
+    # hold that final form.
+    return " ".join(redact(" ".join(raw.split())).split())
 
 
 def add_refusal(state: State, text: str) -> str:

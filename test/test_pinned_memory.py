@@ -85,6 +85,16 @@ class TestState:
 
 
 class TestAddRefusals:
+    def test_the_stored_text_is_what_the_transcript_save_keeps(self):
+        # Collapsing lines can join a secret's parts; the saved row is redacted again on
+        # the way to disk, so the entry must already be in that form or the two differ.
+        from kiro_crew.dashboard.chat_utils_display import _redact_meta_for_role
+
+        text = reminders.clean_text("password\n= \nfictionalTestValueOnly1234")
+        assert "fictionalTestValueOnly1234" not in text
+        meta = {"kind": reminders.REMINDERS_KIND, "state": _with(text).to_json()}
+        assert _redact_meta_for_role("notice", meta) == meta
+
     def test_empty_long_and_duplicate_entries_are_refused(self):
         state = _with("Reply in Chinese")
         assert reminders.add_refusal(state, "") == "empty"
@@ -428,6 +438,25 @@ class TestRouteSafety:
         else:
             assert out["ok"] is False and out["reason"] == "not_saved" and out["count"] == 1
             assert _DISK.get("k", []) == []
+
+    def test_a_readback_that_cannot_read_the_transcript_is_not_saved(self, monkeypatch):
+        route = self._route(monkeypatch)
+        slot = SimpleNamespace(messages=[])
+        reads = []
+
+        def _read(sk):
+            reads.append(sk)
+            if len(reads) > 1:  # the first read is the call's own; the second, the readback
+                raise reminders.ReadError(sk)
+            return reminders.scan_rows(_DISK.get(sk, []))
+
+        monkeypatch.setattr(reminders, "_read_transcript_state", _read)
+        monkeypatch.setattr(route, "_slot", lambda state, sk: slot)
+        monkeypatch.setattr(route, "_writer", lambda state, s, sk: _Rows(sk))
+        request = self._request(route, monkeypatch, {"op": "add", "text": "Reply in Chinese"})
+        request.app["state"].flush_slot_now = lambda s: None
+        out = json.loads(asyncio.run(route.api_pinned_memory(request)).text)
+        assert out["reason"] == "not_saved" and len(reads) == 2
 
     def test_concurrent_adds_get_ids_in_the_order_they_are_kept(self, monkeypatch):
         # Calls sent in one parallel batch have no send order the gateway can see, so
