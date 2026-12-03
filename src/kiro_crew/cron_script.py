@@ -811,6 +811,25 @@ _BRACE_OFF_FLAG = "+B"
 # for two children's timeouts and ENOENT backoffs, which concurrent command
 # crons wait out.
 _SHELL_PROBE_LOCK = threading.Lock()
+# What answered the calling thread's last shell resolution: ``probed`` when a
+# probe ran, ``cached_refusal`` when a candidate was refused from a failure still
+# inside ``_POSIX_STRICT_RETRY_SECS``. Thread-local because each command cron
+# resolves its shell on its own pool thread; ``run_command_sandboxed`` resets it
+# before resolving and reads it after, so a refusal no probe of this run produced
+# can be left out of the job's auto-pause count.
+_SHELL_PROBE_STATE = threading.local()
+
+
+def _reset_shell_probe_state() -> None:
+    _SHELL_PROBE_STATE.probed = False
+    _SHELL_PROBE_STATE.cached_refusal = False
+
+
+def _shell_refusal_was_cached() -> bool:
+    """Whether the calling thread's last refusal came only from a cached failure."""
+
+    probed = getattr(_SHELL_PROBE_STATE, "probed", False)
+    return getattr(_SHELL_PROBE_STATE, "cached_refusal", False) and not probed
 
 
 def _argv_for_form(shell: str, command: str, brace_off: bool) -> list[str]:
@@ -875,7 +894,9 @@ def _shell_is_posix_strict(shell: str) -> bool:
         if cached is True:
             return True
         if cached is not None and _now() - cached < _POSIX_STRICT_RETRY_SECS:
+            _SHELL_PROBE_STATE.cached_refusal = True
             return False
+        _SHELL_PROBE_STATE.probed = True
         for brace_off in (False, True):
             if _probe_one_form(shell, brace_off):
                 # Record the form only once it has PASSED, and record nothing on the
@@ -1053,9 +1074,16 @@ def run_command_sandboxed(
         # Inside the claim (see above) AND inside the try: the probe can raise on
         # a host with no OS sandbox backend, and that has to reach the handlers
         # below as a job the scheduler can mark failed.
+        _reset_shell_probe_state()
         shell = _resolve_command_shell()
         if shell is None:
-            return {"status": "error", "output": _no_command_shell_message(), "exit_code": -1}
+            refused = {"status": "error", "output": _no_command_shell_message(), "exit_code": -1}
+            if _shell_refusal_was_cached():
+                # No probe ran for this run: the gateway leaves it out of the
+                # auto-pause count, so a job firing more often than the retry
+                # interval reaches the re-probe instead of pausing before it.
+                refused["shell_refusal_cached"] = True
+            return refused
         argv = _command_argv(shell, command)
         cron_scratch = _allocate_cron_scratch(job_id)
         sandboxed_argv, sandbox_cleanup = wrap_argv(
