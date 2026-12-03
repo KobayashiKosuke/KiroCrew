@@ -478,7 +478,7 @@ def neutralize_memory_frame(text: str) -> str:
     return _apply_marker_spans(text, _marker_spans(text, _MEMORY_FRAME_RES, drop_controls=True))
 
 
-# The frame ``session_reminders.render`` mints around a session's pinned memory:
+# The frame ``pinned_memory.render`` mints around a session's pinned memory:
 # ``[Kiro Crew pinned memory]`` ... ``[End of pinned memory]``. Not in
 # ``_STRUCTURAL_MARKER_RES``, for the member-marker reason: the post-compaction block
 # holds the genuine frame. Each entry's text is scrubbed of these before the frame is

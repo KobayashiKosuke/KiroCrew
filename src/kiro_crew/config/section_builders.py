@@ -84,9 +84,9 @@ from kiro_crew.config.memory_sections import (
     lesson_tier_policy_mode_from,
     lesson_topic_index_mode_from,
     member_lesson_dedup_mode_from,
+    pinned_memory_mode_from,
     relevance_rule_mode_from,
     rule_authority_order_mode_from,
-    session_reminders_mode_from,
 )
 from kiro_crew.config.sections import (
     CODE_CHANNEL_APPROVAL_ASK,
@@ -420,7 +420,7 @@ def _build_memory_config(memory_data: dict) -> MemoryConfig:
             section.get("extraction_instructions")
         ),
         lesson_fold=lesson_fold_mode_from(section.get("lesson_fold")),
-        session_reminders=session_reminders_mode_from(section.get("session_reminders")),
+        pinned_memory=pinned_memory_mode_from(section.get("pinned_memory")),
         lesson_topic_index=lesson_topic_index_mode_from(section.get("lesson_topic_index")),
         lesson_origin_gate=lesson_origin_gate_mode_from(section.get("lesson_origin_gate")),
         lesson_tier_policy=lesson_tier_policy_mode_from(section.get("lesson_tier_policy")),

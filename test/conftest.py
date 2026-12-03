@@ -484,6 +484,7 @@ from conftest_resets_path_resolver import (  # noqa: E402,F401 -- bound for pyte
     _path_resolver_pool_keeps_its_import_size,
 )
 from conftest_resets_personal_app_ids import _reset_personal_app_ids  # noqa: E402,F401
+from conftest_resets_pinned_memory import _reset_pinned_memory  # noqa: E402,F401
 from conftest_resets_recall_pool import (  # noqa: E402,F401 -- bound for pytest and importers
     _drop_buffered_recall_uses,
 )
@@ -510,7 +511,6 @@ from conftest_resets_search import (  # noqa: E402,F401 -- bound for pytest and 
 from conftest_resets_session_control import (  # noqa: E402,F401 -- bound for pytest and importers
     _reset_session_control_replays,
 )
-from conftest_resets_session_reminders import _reset_session_reminders  # noqa: E402,F401
 from conftest_resets_session_search import (  # noqa: E402,F401 -- bound for pytest and importers
     _forget_session_listing_memo,
     _forget_session_vector_legs,

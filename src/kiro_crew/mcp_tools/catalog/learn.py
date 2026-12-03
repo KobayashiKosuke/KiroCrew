@@ -272,7 +272,7 @@ def schemas() -> list[dict[str, Any]]:
             },
         },
         {
-            "name": "session_reminders",
+            "name": "pinned_memory",
             "description": (
                 "Pinned memory: what this session must not forget. Every entry is "
                 "sent to you again, whole, after each compaction. Add one when the "

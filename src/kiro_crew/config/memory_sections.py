@@ -43,8 +43,8 @@ LESSON_TIER_POLICY_MODES = ("off", "shadow", "enforce")
 #: ``memory.lesson_fold`` values; :mod:`kiro_crew.memory_lesson_fold` says what each does.
 LESSON_FOLD_MODES = ("off", "enforce")
 
-#: ``memory.session_reminders`` values; :mod:`kiro_crew.session_reminders` says what each does.
-SESSION_REMINDERS_MODES = ("off", "enforce")
+#: ``memory.pinned_memory`` values; :mod:`kiro_crew.pinned_memory` says what each does.
+PINNED_MEMORY_MODES = ("off", "enforce")
 
 #: ``memory.rule_authority_order`` values; :mod:`kiro_crew.memory_rule_authority` says what each does.
 RULE_AUTHORITY_ORDER_MODES = ("off", "enforce")
@@ -685,16 +685,16 @@ class MemoryConfig:
             enum=list(LESSON_FOLD_MODES),
         ),
     )
-    session_reminders: str = field(
+    pinned_memory: str = field(
         default="enforce",
         metadata=_meta(
             "Pinned Memory",
             "Whether each session keeps pinned memory: entries the agent adds and "
-            "removes with the session_reminders tool, all sent again after every "
+            "removes with the pinned_memory tool, all sent again after every "
             "compaction of that session. 'enforce' (default) keeps and sends them. "
             "'off' stops sending and changing them; the entries already kept in each "
             "chat stay.",
-            enum=list(SESSION_REMINDERS_MODES),
+            enum=list(PINNED_MEMORY_MODES),
         ),
     )
     lesson_topic_index: str = field(
@@ -926,11 +926,11 @@ def lesson_fold_mode_from(raw: object) -> str:
     return str(field_default(MemoryConfig, "lesson_fold"))
 
 
-def session_reminders_mode_from(raw: object) -> str:
-    """A stored ``memory.session_reminders``, or the field default for anything unknown."""
-    if isinstance(raw, str) and raw in SESSION_REMINDERS_MODES:
+def pinned_memory_mode_from(raw: object) -> str:
+    """A stored ``memory.pinned_memory``, or the field default for anything unknown."""
+    if isinstance(raw, str) and raw in PINNED_MEMORY_MODES:
         return raw
-    return str(field_default(MemoryConfig, "session_reminders"))
+    return str(field_default(MemoryConfig, "pinned_memory"))
 
 
 def lesson_topic_index_mode_from(raw: object) -> str:

@@ -20,7 +20,7 @@ set. The current state is the newest such row, found by a backward scan of the l
 then the transcript chain, then its size-rotated archive. It is read each time and never
 cached, so the rows follow the transcript through delete, restore, archive and fork, and a
 read that fails is an error, never an empty set. Only the gateway route writes them
-(``dashboard/handlers/session_reminders.py``), one call per session at a time.
+(``dashboard/handlers/pinned_memory.py``), one call per session at a time.
 """
 
 from __future__ import annotations
@@ -34,11 +34,12 @@ from typing import Any, Final
 
 logger = logging.getLogger(__name__)
 
-#: ``meta.kind`` of the transcript row that carries the state.
+#: ``meta.kind`` of the transcript row that carries the state. It is stored data, not
+#: the tool's name: rows already written carry this value, so it stays as it is.
 REMINDERS_KIND: Final = "session_reminders"
 #: The header every block opens with, so the model never reads it as the user.
-SESSION_REMINDERS_PREFIX: Final = "[Kiro Crew pinned memory]"
-SESSION_REMINDERS_END: Final = "[End of pinned memory]"
+PINNED_MEMORY_PREFIX: Final = "[Kiro Crew pinned memory]"
+PINNED_MEMORY_END: Final = "[End of pinned memory]"
 #: Entry text past which the block and the ``add`` answer ask the agent to prune.
 #: About 10 person-taught rules at their p90 length (688 chars, 456 rules in one
 #: real store), and 16% of the 37,000-char rule budget.
@@ -93,16 +94,14 @@ class State:
 
 
 def configured_mode() -> str:
-    """``memory.session_reminders`` from the live config; the default when unreadable."""
+    """``memory.pinned_memory`` from the live config; the default when unreadable."""
     try:
         from kiro_crew.config.loader import KiroCrewConfig
-        from kiro_crew.config.memory_sections import session_reminders_mode_from
+        from kiro_crew.config.memory_sections import pinned_memory_mode_from
 
-        return session_reminders_mode_from(
-            getattr(KiroCrewConfig.load().memory, "session_reminders", None)
-        )
+        return pinned_memory_mode_from(getattr(KiroCrewConfig.load().memory, "pinned_memory", None))
     except Exception:
-        logger.debug("Could not read memory.session_reminders; using the default", exc_info=True)
+        logger.debug("Could not read memory.pinned_memory; using the default", exc_info=True)
         return MODE_ENFORCE
 
 
@@ -185,7 +184,7 @@ def size_line(state: State) -> str:
     return (
         f"Pinned memory holds {len(state.entries)} entries, {state.chars:,} characters, "
         f"over the suggested {SOFT_CHARS:,}. Remove the ones that no longer apply "
-        "(session_reminders op=remove id=...)."
+        "(pinned_memory op=remove id=...)."
     )
 
 
@@ -314,12 +313,12 @@ def render(state: State) -> str:
     ]
     nudge = size_line(state)
     return (
-        SESSION_REMINDERS_PREFIX
+        PINNED_MEMORY_PREFIX
         + "\n"
         + _BLOCK_INTRO
         + "".join(lines)
         + (nudge + "\n" if nudge else "")
-        + SESSION_REMINDERS_END
+        + PINNED_MEMORY_END
         + "\n"
     )
 

@@ -20,7 +20,7 @@ from kiro_crew.constants import (
 )
 from kiro_crew.deny_guidance import remediation_for, rule_id_for
 from kiro_crew.deny_notice import POLICY_REROUTE_TEXT, cause_guidance
-from kiro_crew.session_reminders import SESSION_REMINDERS_PREFIX as _SESSION_REMINDERS_PREFIX
+from kiro_crew.pinned_memory import PINNED_MEMORY_PREFIX as _PINNED_MEMORY_PREFIX
 from kiro_crew.timed_out_call import TOOL_STALL_RECOVERY_PREFIX as _TOOL_STALL_RECOVERY_PREFIX
 from kiro_crew.timed_out_call import timed_out_call_body
 
@@ -232,9 +232,9 @@ SESSION_RESTARTED_NOTICE_PREFIX = "[Session process restarted by Kiro Crew]"
 # Opens the pinned memory block: what this session must not forget, sent whole
 # after every compaction and steered into a turn the backend compacted mid-turn.
 # Prompt text and steer text only, never a transcript row. Defined by its owner,
-# :mod:`kiro_crew.session_reminders`, which context assembly reads without
+# :mod:`kiro_crew.pinned_memory`, which context assembly reads without
 # importing the dashboard.
-SESSION_REMINDERS_PREFIX = _SESSION_REMINDERS_PREFIX
+PINNED_MEMORY_PREFIX = _PINNED_MEMORY_PREFIX
 
 
 def session_restarted_notice(reason: str) -> str:

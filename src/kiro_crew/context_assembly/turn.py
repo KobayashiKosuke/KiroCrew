@@ -313,18 +313,18 @@ def _reminders_block(
     off only records.
     """
     from kiro_crew import context as ctx  # circular import: the facade imports this owner
-    from kiro_crew import session_reminders
+    from kiro_crew import pinned_memory
 
     if not session_key:
         return ""
     if blocks_reads or not _inclusion._group_included(
         ctx._config_scoped_groups(context_groups), _inclusion.CONTEXT_GROUP_LESSONS
     ):
-        session_reminders.remember_render(session_key, False)
+        pinned_memory.remember_render(session_key, False)
         return ""
     if send:
-        return session_reminders.compaction_block(session_key)
-    session_reminders.remember_render(session_key, True)
+        return pinned_memory.compaction_block(session_key)
+    pinned_memory.remember_render(session_key, True)
     return ""
 
 
@@ -340,12 +340,12 @@ def note_reminders_gate(
     A minimal turn is read by other people and carries no lessons, so it carries no
     pinned memory either.
     """
-    from kiro_crew import session_reminders
+    from kiro_crew import pinned_memory
 
     if not session_key:
         return
     if minimal_context:
-        session_reminders.remember_render(session_key, False)
+        pinned_memory.remember_render(session_key, False)
         return
     _reminders_block(
         session_key=session_key,

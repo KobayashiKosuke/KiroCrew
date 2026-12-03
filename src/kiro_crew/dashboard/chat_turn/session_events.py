@@ -136,7 +136,7 @@ async def _on_compaction_status(turn: _ChatTurn, event) -> None:
             # The rest of this turn runs on the summary: send the session's
             # pinned memory now, not only on the next prompt. Scheduled, so this
             # phase stays free of suspension points.
-            _schedule_session_reminders(turn, event)
+            _schedule_pinned_memory(turn, event)
         turn._produced_visible_output = True
         if not event.synthesized:
             # A REAL mid-turn terminal IS a segment boundary: text
@@ -170,15 +170,15 @@ async def _on_compaction_status(turn: _ChatTurn, event) -> None:
             turn.assistant_text = _cleared_segment_text(slot)
 
 
-def _schedule_session_reminders(turn: _ChatTurn, event) -> bool:
-    """Start :func:`_steer_session_reminders` after a real ``completed`` compaction terminal.
+def _schedule_pinned_memory(turn: _ChatTurn, event) -> bool:
+    """Start :func:`_steer_pinned_memory` after a real ``completed`` compaction terminal.
 
     A synthesized terminal is made once the turn has ended, so there is no running
     turn to steer into. The task is held by the gateway's task set.
     """
     if event.text != "completed" or event.synthesized:
         return False
-    task = asyncio.create_task(_steer_session_reminders(turn))
+    task = asyncio.create_task(_steer_pinned_memory(turn))
     tasks = getattr(turn.state, "_background_tasks", None)
     if isinstance(tasks, set):
         tasks.add(task)
@@ -186,7 +186,7 @@ def _schedule_session_reminders(turn: _ChatTurn, event) -> bool:
     return True
 
 
-async def _steer_session_reminders(turn: _ChatTurn) -> bool:
+async def _steer_pinned_memory(turn: _ChatTurn) -> bool:
     """Steer the session's pinned memory into the turn a backend compacted mid-turn.
 
     The host-notice path (``_steer_repeat_loop_notice``, which holds the capability
@@ -196,7 +196,7 @@ async def _steer_session_reminders(turn: _ChatTurn) -> bool:
     which changes the turn's owner flags and writes a ``nudge`` row. Best effort:
     the next prompt re-sends them either way.
     """
-    from kiro_crew import session_reminders
+    from kiro_crew import pinned_memory
     from kiro_crew.agent_sdk.steer_origin import STEER_ORIGIN_AUTOMATION
 
     client = turn.client
@@ -207,7 +207,7 @@ async def _steer_session_reminders(turn: _ChatTurn) -> bool:
     if getattr(turn.slot, "blocks_reads", False):
         return False
     try:
-        text = await asyncio.to_thread(session_reminders.midturn_text, turn.session_key)
+        text = await asyncio.to_thread(pinned_memory.midturn_text, turn.session_key)
     except Exception:
         logger.debug("pinned memory could not be read", exc_info=True)
         return False

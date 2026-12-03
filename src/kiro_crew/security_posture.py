@@ -71,7 +71,7 @@ NON_EGRESS_REDACTION_MODULES: frozenset[str] = frozenset(
         # Pinned memory redacts an entry's text before the state row that holds
         # it is appended to the transcript, whose own append redacts as well; the
         # module emits nothing off the host.
-        "session_reminders.py",
+        "pinned_memory.py",
         # Search matches the redacted text shown in results; it emits nothing.
         "search_shown_text.py",
         # Gate-side: the .crewmate reader runs `needs_redaction` on bundle text

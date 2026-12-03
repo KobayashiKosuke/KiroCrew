@@ -599,7 +599,7 @@ class _MemorySectionNotObject(Exception):
 
 async def api_memory_settings(request: web.Request) -> web.Response:
     """GET/PUT /api/memory/settings — memory consolidation config."""
-    from kiro_crew.config.memory_sections import session_reminders_mode_from
+    from kiro_crew.config.memory_sections import pinned_memory_mode_from
 
     cfg = await asyncio.to_thread(KiroCrewConfig.load)
     if request.method == "PUT":
@@ -650,18 +650,18 @@ async def api_memory_settings(request: web.Request) -> web.Response:
                 return web.json_response(
                     {"error": "history_max_days must be an integer"}, status=400
                 )
-        if "session_reminders" in body:
-            from kiro_crew.config.memory_sections import SESSION_REMINDERS_MODES
+        if "pinned_memory" in body:
+            from kiro_crew.config.memory_sections import PINNED_MEMORY_MODES
 
-            if body["session_reminders"] not in SESSION_REMINDERS_MODES:
+            if body["pinned_memory"] not in PINNED_MEMORY_MODES:
                 return web.json_response(
                     {
-                        "error": "session_reminders must be 'off' or 'enforce'",
-                        "code": "session_reminders_invalid",
+                        "error": "pinned_memory must be 'off' or 'enforce'",
+                        "code": "pinned_memory_invalid",
                     },
                     status=400,
                 )
-            updates["session_reminders"] = body["session_reminders"]
+            updates["pinned_memory"] = body["pinned_memory"]
         if "migrated" in body:
             # A spelled "false"/"0"/"no"/"off" means False; any other value
             # keeps the truthiness it has always been saved with.
@@ -718,9 +718,7 @@ async def api_memory_settings(request: web.Request) -> web.Response:
             "history_idle_hours": cfg.memory.history_idle_hours,
             "history_max_days": cfg.memory.history_max_days,
             "migrated": cfg.memory.migrated,
-            "session_reminders": session_reminders_mode_from(
-                getattr(cfg.memory, "session_reminders", None)
-            ),
+            "pinned_memory": pinned_memory_mode_from(getattr(cfg.memory, "pinned_memory", None)),
         }
     )
 

@@ -1,8 +1,8 @@
-"""The gateway half of pinned memory: ``POST /api/session-reminders``.
+"""The gateway half of pinned memory: ``POST /api/pinned-memory``.
 
-:func:`api_session_reminders` is the ``session_reminders`` tool's gateway leg: a strict
+:func:`api_pinned_memory` is the ``pinned_memory`` tool's gateway leg: a strict
 internal path, answered only for the caller's own attested session. It is the only
-writer of the session's pinned memory (:mod:`kiro_crew.session_reminders`). Bound
+writer of the session's pinned memory (:mod:`kiro_crew.pinned_memory`). Bound
 through ``mcp_routes._deferred`` so the gateway boot path never imports it.
 
 A state row goes through the session's live window when the dashboard holds one
@@ -19,7 +19,7 @@ from typing import TYPE_CHECKING, Any
 
 from aiohttp import web
 
-from kiro_crew import session_reminders as reminders
+from kiro_crew import pinned_memory as reminders
 from kiro_crew.dashboard.handlers._shared import (
     _blocks_reads_session,
     _is_restricted_session,
@@ -93,8 +93,8 @@ def _size(state: reminders.State) -> dict[str, Any]:
     }
 
 
-async def api_session_reminders(request: web.Request) -> web.Response:
-    """Answer one ``session_reminders`` call for the caller's own, attested session."""
+async def api_pinned_memory(request: web.Request) -> web.Response:
+    """Answer one ``pinned_memory`` call for the caller's own, attested session."""
     from kiro_crew.member_memory_auth import session_key_is_attested
 
     state: DashboardState = request.app["state"]

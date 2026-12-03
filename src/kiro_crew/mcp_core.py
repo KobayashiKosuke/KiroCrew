@@ -12,7 +12,7 @@ Tools:
     learn_list      — list one window of lessons, with the total
     learn_remove    — remove lessons by substring
     learn_update    — change one lesson's always/on_topic tier
-    session_reminders — list, add or remove this session's pinned memory
+    pinned_memory — list, add or remove this session's pinned memory
     task_run        — start the autonomous task runner
 """
 

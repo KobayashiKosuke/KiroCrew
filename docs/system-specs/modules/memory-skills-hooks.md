@@ -5423,13 +5423,13 @@ Crossing a startup budget trims only complete lesson entries, never a partial ru
 
 Vector scoring builds one scorer per query (`_stored_similarity_scorer`) so the query vector and its norm are derived once instead of once per lesson — the same hoisting `_sqlite_vector_search` does for episodic rows. There is a numpy path and a stdlib fallback, because numpy is guarded by `_HAS_NUMPY`; both produce the same ranking. Stored lesson vectors are un-normalized (unlike episodic vectors, which are L2-normalized for FAISS inner-product scoring), so both norms are divided out per row rather than assuming unit length. A row whose vector has a different dimensionality than the query — a row written under a previous embedding model — is incomparable and scores 0.0, matching `_sqlite_vector_search` and `HybridRetriever._cosine_similarity`, rather than being truncated against the query's leading elements.
 
-### Pinned memory (`session_reminders.py`)
+### Pinned memory (`pinned_memory.py`)
 
 Pinned memory is what one session must never forget. A compaction drops session
 start, and the re-sent rule block is ranked against the next turn's text inside the
 37,000-character rule budget, so nothing guarantees a given rule comes back. The agent
 keeps a small set of entries for its own session instead, and the whole set is sent
-again after every compaction. `memory.session_reminders` (`off` / `enforce`, default
+again after every compaction. `memory.pinned_memory` (`off` / `enforce`, default
 `enforce`) switches the whole feature; `off` stops sending and changing and leaves the
 state rows.
 
@@ -5443,7 +5443,8 @@ state rows.
   parallel batch have no send order the gateway can see, so their ids follow the order
   each call takes the session's lock; none is lost.
 - **State lives in the transcript.** Every change appends one `notice` row with
-  `meta.kind = "session_reminders"` and `meta.state = {entries, next_id}`; each entry is
+  `meta.kind = "session_reminders"` (stored data, kept so rows already written still
+  read) and `meta.state = {entries, next_id}`; each entry is
   `{id, text, added_at}`. The row's visible text names the change in one line
   ("Pinned memory added: <text>", 80 characters). The current state is the newest
   such row, found by a backward scan each time it is needed (`load`): the live dashboard
@@ -5486,8 +5487,8 @@ state rows.
   still under the rule budget) is refused as `set_full` with the current size; one entry
   past `ENTRY_MAX_CHARS` (2,000, about twice the longest rule seen) is `entry_too_long`;
   the same text twice is `duplicate`. No entry is ever dropped.
-- **Tool `session_reminders`** (`kirocrew-core`, `mcp_tools/learn.py`), a stateless shim
-  over `POST /api/session-reminders` (strict internal path, attested caller via
+- **Tool `pinned_memory`** (`kirocrew-core`, `mcp_tools/learn.py`), a stateless shim
+  over `POST /api/pinned-memory` (strict internal path, attested caller via
   `require_strict_session_key`): `list` (each entry's id and text, the count and size),
   `add` (`text`), `remove` (`id`). A temporary session gets no reads, writes or sends; an
   incognito one may `list` (as `learn_list` may) and is refused `add` and `remove` (as
