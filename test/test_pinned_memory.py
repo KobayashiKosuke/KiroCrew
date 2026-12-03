@@ -28,14 +28,14 @@ _DISK: dict[str, list[dict[str, Any]]] = {}
 
 
 @pytest.fixture(autouse=True)
-def _fresh(monkeypatch):
+def _fresh(_floor_monkeypatch):
     reminders.reset_for_tests()
     _DISK.clear()
-    monkeypatch.setattr(reminders, "configured_mode", lambda: reminders.MODE_ENFORCE)
-    monkeypatch.setattr(
+    _floor_monkeypatch.setattr(reminders, "configured_mode", lambda: reminders.MODE_ENFORCE)
+    _floor_monkeypatch.setattr(
         reminders, "_read_transcript_state", lambda sk: reminders.scan_rows(_DISK.get(sk, []))
     )
-    monkeypatch.setattr(reminders, "transcript_writer", lambda sk: _Rows(sk))
+    _floor_monkeypatch.setattr(reminders, "transcript_writer", lambda sk: _Rows(sk))
     yield
     reminders.reset_for_tests()
     _DISK.clear()
@@ -401,6 +401,33 @@ class TestRouteSafety:
         assert response.status == 503
         assert json.loads(response.text)["code"] == "read_failed"
         assert _DISK.get("k", []) == []
+
+    @pytest.mark.parametrize("flush_saves", [True, False])
+    def test_a_live_window_change_is_kept_only_once_it_is_on_disk(self, monkeypatch, flush_saves):
+        # The live window holds the row at once; the flush saves it, or (a full disk, a
+        # closing slot) logs and returns. Only a row read back from disk is "added".
+        route = self._route(monkeypatch)
+        slot = SimpleNamespace(messages=[])
+
+        def _live_writer(state, s, sk):
+            return lambda text, meta: s.messages.append(
+                {"role": "notice", "content": text, "meta": meta}
+            )
+
+        def _flush(s):
+            if flush_saves:
+                _DISK.setdefault("k", []).extend(s.messages)
+
+        monkeypatch.setattr(route, "_slot", lambda state, sk: slot)
+        monkeypatch.setattr(route, "_writer", _live_writer)
+        request = self._request(route, monkeypatch, {"op": "add", "text": "Reply in Chinese"})
+        request.app["state"].flush_slot_now = _flush
+        out = json.loads(asyncio.run(route.api_pinned_memory(request)).text)
+        if flush_saves:
+            assert out["ok"] is True and out["outcome"] == "added"
+        else:
+            assert out["ok"] is False and out["reason"] == "not_saved" and out["count"] == 1
+            assert _DISK.get("k", []) == []
 
     def test_concurrent_adds_get_ids_in_the_order_they_are_kept(self, monkeypatch):
         # Calls sent in one parallel batch have no send order the gateway can see, so

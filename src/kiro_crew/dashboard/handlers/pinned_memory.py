@@ -65,17 +65,29 @@ def reset_for_tests() -> None:
 
 async def _write(
     state: DashboardState, slot: Any, session_key: str, after: reminders.State, text: str
-) -> None:
-    """Write *after* as the session's newest state row, saved before the call answers."""
+) -> bool:
+    """Write *after* as the session's newest state row; ``True`` once it is on disk."""
     if slot is None:
         await asyncio.to_thread(
             reminders.commit, session_key, after, text, reminders.transcript_writer(session_key)
         )
-        return
+        return True
     reminders.commit(session_key, after, text, _writer(state, slot, session_key))
     # The live window is saved on a timer; save this slot now so the change is on disk
     # before the agent is told it was kept, and before a prompt build reads it there.
     await asyncio.to_thread(state.flush_slot_now, slot)
+    # The flush logs a failed save and returns, and skips a slot that is closing, so
+    # read the transcript back: only the row found there counts as saved.
+    try:
+        saved = await asyncio.to_thread(reminders.load, session_key)
+    except reminders.ReadError:
+        return False
+    return saved.to_json() == after.to_json()
+
+
+def _not_saved(after: reminders.State) -> web.Response:
+    """A change kept in the live window that the transcript on disk does not hold yet."""
+    return web.json_response({"ok": False, "reason": "not_saved", **_size(after)})
 
 
 def _refusal(reason: str, **extra: Any) -> web.Response:
@@ -177,13 +189,14 @@ async def _answer(
         if refusal:
             return _refusal(refusal, **_size(current))
         after = reminders.added(current, text, now=time.time())
-        await _write(
+        if not await _write(
             state,
             slot,
             session_key,
             after,
             f"Pinned memory added: {reminders.short_text(text)}",
-        )
+        ):
+            return _not_saved(after)
         return web.json_response(
             {"ok": True, "outcome": "added", "id": after.entries[-1].id, **_size(after)}
         )
@@ -194,11 +207,12 @@ async def _answer(
     if entry is None:
         return _refusal("not_an_entry")
     after = reminders.removed(current, entry.id)
-    await _write(
+    if not await _write(
         state,
         slot,
         session_key,
         after,
         f"Pinned memory removed: {reminders.short_text(entry.text)}",
-    )
+    ):
+        return _not_saved(after)
     return web.json_response({"ok": True, "outcome": "removed", **_size(after)})

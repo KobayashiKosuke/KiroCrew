@@ -662,6 +662,10 @@ _REMINDER_REFUSALS = {
         "(now {chars:,}). Remove entries that no longer apply first."
     ),
     "not_an_entry": "No entry has that id. List them with op=list.",
+    "not_saved": (
+        "Not saved yet: the chat could not be written to disk, so a compaction may not "
+        "carry this change. It stays in this chat and is saved on the chat's next save."
+    ),
 }
 
 

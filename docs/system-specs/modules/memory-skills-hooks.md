@@ -5454,7 +5454,10 @@ state rows.
   a send is skipped that time, so an unreadable set is never taken for an empty one.
   The gateway route is the only writer and runs one call per session at a time (a
   per-session lock held from the read through the write); a change in a live dashboard
-  window is saved to disk (`flush_slot_now`) before the call answers. There is no file,
+  window is saved to disk (`flush_slot_now`) and read back before the call answers. The
+  flush logs a failed save and returns, so when the transcript on disk does not hold the
+  new state the call answers `not_saved`: the row stays in the live window and is saved
+  with it later, and the agent is told a compaction may not carry it yet. There is no file,
   directory or sandbox leaf the agent could edit; the rows follow the transcript through
   delete, restore, archive and fork.
 - **Sent whole, nothing cut**, opening with `[Kiro Crew pinned memory]`, one
