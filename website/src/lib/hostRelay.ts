@@ -1,3 +1,4 @@
+import { isRelayedPane } from './basePath'
 import { isEmbeddedPane } from './embedded'
 import { isEmbeddableHubOrigin } from './tunnelOrigin'
 
@@ -12,7 +13,31 @@ let hostOrigin: string | null = null
  * (`isEmbeddableHubOrigin`); anything else clears it.
  */
 export function noteHostOrigin(origin: string | null): void {
-  hostOrigin = typeof origin === 'string' && isEmbeddableHubOrigin(origin) ? origin : null
+  hostOrigin =
+    typeof origin === 'string' && (isEmbeddableHubOrigin(origin) || isRelayParentOrigin(origin))
+      ? origin
+      : null
+}
+
+/**
+ * Whether `origin` is acceptable as the hub parent of a RELAYED pane. The direct
+ * contract is unchanged (a loopback origin, above). A relayed pane is framed by the
+ * hub on its own tunnel origin, an `https:`/`http:` tuple origin that is not
+ * loopback, so the loopback test would clear it and the embedded switcher's relays
+ * (switch crew, pin) would send nothing. Accept it ONLY when this document really
+ * is a relayed pane (loaded under the relay prefix) and the origin is a bare tuple
+ * origin -- scheme and host, no path -- so a frame that is not the hub still cannot
+ * be named a host by a message it forged: the value comes from `event.origin`, which
+ * the browser writes, and the pane only ever posts back to that exact origin.
+ */
+function isRelayParentOrigin(origin: string): boolean {
+  if (!isRelayedPane()) return false
+  try {
+    const u = new URL(origin)
+    return (u.protocol === 'https:' || u.protocol === 'http:') && u.origin === origin
+  } catch {
+    return false
+  }
 }
 
 // Whether that hub's model advertised its pop-out framing page (`crewPopout`).
