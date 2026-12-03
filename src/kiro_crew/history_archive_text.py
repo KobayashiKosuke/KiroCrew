@@ -16,6 +16,9 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+import os
+import threading
+from collections import OrderedDict
 from collections.abc import Iterator, Mapping, Sequence
 from collections.abc import Set as AbstractSet
 from pathlib import Path
@@ -78,6 +81,114 @@ def row_identity(row: dict, line: str) -> str | bytes:
     return hashlib.blake2b(line.strip().encode("utf-8"), digest_size=16).digest()
 
 
+#: A published ``rotate`` segment is never rewritten, so its parsed rows are held by the
+#: segment's stat (path, size, mtime, inode, device). Every append to a long chat invalidates
+#: the chat's fold, and without this each refold re-read and re-parsed every segment
+#: (about 20 MB for a 30 MB chat) to learn about one new live row. The memo holds the
+#: rows' text, so it is charged in retained bytes (``str.__sizeof__``, as the other search
+#: memos are); a segment that does not fit is not kept.
+_SEGMENT_MEMO_MAX_BYTES = 32 * 1024 * 1024
+_SEGMENT_ROW_OVERHEAD = 96
+
+_SegmentKey = tuple[str, int, int, int, int]
+_SegmentRow = tuple["str | bytes", str, str]
+
+_segment_memo: "OrderedDict[_SegmentKey, tuple[tuple[_SegmentRow, ...], int]]" = OrderedDict()
+_segment_memo_bytes = 0
+_segment_memo_lock = threading.Lock()
+
+
+def _segment_key(path: Path) -> _SegmentKey | None:
+    try:
+        st = os.stat(path)
+    except OSError:
+        return None
+    return (str(path), st.st_size, st.st_mtime_ns, st.st_ino, st.st_dev)
+
+
+def _segment_memo_get(key: _SegmentKey | None) -> tuple[_SegmentRow, ...] | None:
+    if key is None:
+        return None
+    with _segment_memo_lock:
+        hit = _segment_memo.get(key)
+        if hit is None:
+            return None
+        _segment_memo.move_to_end(key)
+        return hit[0]
+
+
+def _segment_memo_put(key: _SegmentKey | None, path: Path, rows: tuple[_SegmentRow, ...]) -> None:
+    global _segment_memo_bytes
+    if key is None or _segment_key(path) != key:
+        return  # the segment changed while it was read: keep nothing
+    cost = sum(text.__sizeof__() + _SEGMENT_ROW_OVERHEAD for _identity, text, _role in rows)
+    if cost > _SEGMENT_MEMO_MAX_BYTES:
+        return
+    with _segment_memo_lock:
+        previous = _segment_memo.pop(key, None)
+        if previous is not None:
+            _segment_memo_bytes -= previous[1]
+        _segment_memo[key] = (rows, cost)
+        _segment_memo_bytes += cost
+        while _segment_memo_bytes > _SEGMENT_MEMO_MAX_BYTES and _segment_memo:
+            _, (_rows, dropped) = _segment_memo.popitem(last=False)
+            _segment_memo_bytes -= dropped
+
+
+def _parse_segment(path: Path) -> Iterator[_SegmentRow]:
+    """Yield ``(row_identity, content, lowered role)`` for each searchable row of one segment.
+
+    Nothing role- or segment-order dependent happens here, so the result is a pure
+    function of the file. A segment whose header is damaged, or is not a ``rotate``
+    header, yields nothing.
+    """
+    from kiro_crew.dashboard.host_sandbox_refusal import is_refusal_row
+
+    with open(path, "rb") as handle:
+        # Bounded like the live file: a record past the cap is skipped, so
+        # one oversized line cannot make search hold it in memory.
+        records = bounded_records(
+            handle, path, cap=_SEGMENT_RECORD_CAP, label="history_archive_text"
+        )
+        head = next(records, "")
+        try:
+            header = json.loads(head) if head.strip() else None
+        except (ValueError, RecursionError):
+            return
+        if not isinstance(header, dict) or header.get("reason") != "rotate":
+            return
+        for line in records:
+            if not line.strip():
+                continue
+            try:
+                row = json.loads(line)
+            except (ValueError, RecursionError):
+                continue
+            if not isinstance(row, dict) or "_type" in row or is_refusal_row(row):
+                continue
+            content = row.get("content")
+            if isinstance(content, str) and content:
+                yield row_identity(row, line), content, str(row.get("role", "")).lower()
+
+
+def _segment_rows(path: Path) -> Iterator[_SegmentRow]:
+    """:func:`_parse_segment`, from the memo when the segment's stat is unchanged.
+
+    A miss streams the rows as they are parsed, so a caller that stops early still
+    reads only as far as it needs, and keeps the segment only once it was read whole.
+    """
+    key = _segment_key(path)
+    hit = _segment_memo_get(key)
+    if hit is not None:
+        yield from hit
+        return
+    collected: list[_SegmentRow] = []
+    for row in _parse_segment(path):
+        collected.append(row)
+        yield row
+    _segment_memo_put(key, path, tuple(collected))
+
+
 def iter_rotated_texts(
     base_dir: Path, key: str, *, roles: AbstractSet[str] | None = None
 ) -> Iterator[tuple[str | bytes, str]]:
@@ -100,41 +211,15 @@ def iter_rotated_texts(
     segment are never matched against each other; ``read_rotated_messages``
     keeps those too.
     """
-    from kiro_crew.dashboard.host_sandbox_refusal import is_refusal_row
-
     earlier: set[str | bytes] = set()
     for path in rotated_segment_paths(base_dir, key):
         this_segment: set[str | bytes] = set()
-        with open(path, "rb") as handle:
-            # Bounded like the live file: a record past the cap is skipped, so
-            # one oversized line cannot make search hold it in memory.
-            records = bounded_records(
-                handle, path, cap=_SEGMENT_RECORD_CAP, label="history_archive_text"
-            )
-            head = next(records, "")
-            try:
-                header = json.loads(head) if head.strip() else None
-            except (ValueError, RecursionError):
+        for identity, content, role in _segment_rows(path):
+            if roles is not None and role not in roles:
                 continue
-            if not isinstance(header, dict) or header.get("reason") != "rotate":
-                continue
-            for line in records:
-                if not line.strip():
-                    continue
-                try:
-                    row = json.loads(line)
-                except (ValueError, RecursionError):
-                    continue
-                if not isinstance(row, dict) or "_type" in row or is_refusal_row(row):
-                    continue
-                if roles is not None and str(row.get("role", "")).lower() not in roles:
-                    continue
-                content = row.get("content")
-                if isinstance(content, str) and content:
-                    identity = row_identity(row, line)
-                    this_segment.add(identity)
-                    if identity not in earlier:
-                        yield identity, content
+            this_segment.add(identity)
+            if identity not in earlier:
+                yield identity, content
         earlier |= this_segment
 
 
