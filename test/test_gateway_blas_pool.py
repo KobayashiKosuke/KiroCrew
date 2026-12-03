@@ -161,3 +161,37 @@ def test_operator_pool_size_wins_and_stays(scenarios: dict[str, list[str]], name
     if _per_core_pool_size(scenarios) < 3:
         pytest.skip("needs three cores to tell a pool of two from the per-core one")
     assert scenarios[name] == ["2", f"{name}=2"], scenarios
+
+
+# ── the loader's two early exits, in this process ───────────────────────────
+#
+# The children above are fresh interpreters, which record no coverage. These two
+# call the loader here, each from an environment it sets itself, so the branches
+# they take are measured whichever worker and shard they run in.
+
+
+@pytest.mark.parametrize("name", _POOL_VARS)
+def test_the_loader_leaves_an_operators_pool_size_as_it_found_it(
+    monkeypatch: pytest.MonkeyPatch, name: str
+) -> None:
+    from kiro_crew.numpy_blas_pool import load_numpy_single_threaded
+
+    for var in _POOL_VARS:
+        monkeypatch.delenv(var, raising=False)
+    monkeypatch.setenv(name, "2")
+    load_numpy_single_threaded()
+    assert {var: os.environ[var] for var in _POOL_VARS if var in os.environ} == {name: "2"}
+
+
+def test_the_loader_without_numpy_does_nothing_and_leaves_no_pool_size(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from kiro_crew.numpy_blas_pool import load_numpy_single_threaded
+
+    for var in _POOL_VARS:
+        monkeypatch.delenv(var, raising=False)
+    # A ``None`` entry makes ``import numpy`` raise ImportError, as a host
+    # without the package does.
+    monkeypatch.setitem(sys.modules, "numpy", None)
+    load_numpy_single_threaded()
+    assert not any(var in os.environ for var in _POOL_VARS)
